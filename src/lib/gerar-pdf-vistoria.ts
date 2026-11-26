@@ -476,3 +476,465 @@ export async function gerarPdfVistoriaEntrega(dados: DadosVistoriaEntregaPDF): P
   console.log('[gerarPdfVistoriaEntrega] tamanho final do PDF (MB):', (blob.size / 1024 / 1024).toFixed(2))
   return blob
 }
+
+// ═══════════════════════════════════════════════════════════
+// Vistoria de Entrega — modelo novo (só /vistoria-entrega).
+// Substituição e retirada continuam no gerarPdfVistoriaEntrega acima.
+// ═══════════════════════════════════════════════════════════
+
+export const TERMO_RASTREADOR_TITULO = 'Termo de aceite do rastreador e bloqueador'
+export const TERMO_RASTREADOR_TEXTO =
+  'Declaro estar ciente de que o veículo locado possui rastreador e bloqueador instalados, de propriedade da locadora, que permitem o monitoramento da localização do veículo em tempo real e o bloqueio remoto em caso de inadimplência, uso indevido, roubo, furto ou descumprimento do contrato. Autorizo a coleta e o tratamento dos dados de localização do veículo para fins de segurança, gestão da frota e execução do contrato, nos termos da Lei nº 13.709/2018 (LGPD). Comprometo-me a não remover, violar, desconectar ou interferir no funcionamento do equipamento, sob pena das sanções previstas em contrato e na lei.'
+
+export const TERMO_CIENCIA_TITULO = 'Declaração do locatário'
+export const TERMO_CIENCIA_TEXTO =
+  'EU DECLARO QUE TESTEI O SISTEMA DE BLOQUEIO DO VEÍCULO E O MESMO SE ENCONTRA COM RASTREADOR E BLOQUEADOR ATIVO, BEM COMO DECLARO QUE ESSA VISTORIA FOI FEITA DO MEU PRÓPRIO CELULAR E POR MIM, SEM A INTERFERÊNCIA DE TERCEIROS.'
+
+const TEXTO_REGISTRO_ACEITE =
+  'Aceite eletrônico realizado pelo próprio locatário no aplicativo Modo Corre, vinculado à selfie, ao IP, ao modelo do aparelho e à geolocalização registrados acima, com validade nos termos da MP nº 2.200-2/2001 e da Lei nº 14.063/2020.'
+
+export interface DadosVistoriaEntregaNovoPDF {
+  placa: string
+  contrato: string
+  km: string
+  dataHora: Date
+  locatario: string
+  cpf: string
+  modeloMoto: string
+  unidade: string
+  selfieDataUrl: string | null
+  // Na ordem da grade: placa, frente, traseira, lado direito, lado esquerdo
+  fotos: { label: string; dataUrl: string | null }[]
+  geoLocation: { lat: number; lng: number } | 'negado' | null
+  rastreador: { lat: number; lng: number; dataHora: string | null } | null
+  rastreadorAtivo: boolean
+  dispositivo: { modelo: string; sistema: string }
+  ip: string
+  videoUrl?: string
+  aceiteRastreador: Date | null
+  aceiteCiencia: Date | null
+}
+
+type RGB = [number, number, number]
+const COR_ESCURA: RGB = [22, 30, 43]
+const COR_VERDE: RGB = [16, 168, 107]
+const COR_VERMELHA: RGB = [220, 38, 38]
+const COR_TEXTO: RGB = [33, 37, 41]
+const COR_ROTULO: RGB = [108, 117, 125]
+const COR_CARTAO: RGB = [244, 246, 249]
+const COR_BORDA: RGB = [222, 226, 232]
+const COR_LINK: RGB = [37, 99, 235]
+
+function fmtDataHora(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+// CPF (11 dígitos) ou CNPJ (14 dígitos) com pontuação; outro formato fica como veio
+function fmtCpfCnpj(valor: string): string {
+  const d = valor.replace(/\D/g, '')
+  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+  return valor
+}
+
+function fmtCoord(lat: number, lng: number): string {
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+}
+
+function linkMapa(lat: number, lng: number): string {
+  return `https://www.google.com/maps?q=${lat},${lng}`
+}
+
+// Distância em metros entre dois pontos (haversine)
+function distanciaMetros(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371000
+  const rad = (g: number) => (g * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat)
+  const dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
+
+function fmtDistancia(m: number): string {
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`
+}
+
+async function cabecalhoNovo(doc: jsPDF, subtitulo: string, direita1: string, direita2: string) {
+  const pw = doc.internal.pageSize.getWidth()
+  const alturaFaixa = 24
+
+  doc.setFillColor(...COR_ESCURA)
+  doc.rect(0, 0, pw, alturaFaixa, 'F')
+  doc.setFillColor(...COR_VERDE)
+  doc.rect(0, alturaFaixa, pw, 1.2, 'F')
+
+  // Logo dentro de um quadro branco
+  const boxX = 14, boxY = 4.5, boxW = 27, boxH = 15
+  doc.setFillColor(255, 255, 255)
+  doc.roundedRect(boxX, boxY, boxW, boxH, 2, 2, 'F')
+  try {
+    const logo = await carregarLogoComprimida()
+    const maxW = boxW - 4, maxH = boxH - 3
+    let w = maxW, h = w / logo.ratio
+    if (h > maxH) { h = maxH; w = h * logo.ratio }
+    doc.addImage(logo.dataUrl, 'JPEG', boxX + (boxW - w) / 2, boxY + (boxH - h) / 2, w, h)
+  } catch {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9)
+    doc.setTextColor(...COR_ESCURA)
+    doc.text('MODO CORRE', boxX + boxW / 2, boxY + boxH / 2 + 1.5, { align: 'center' })
+  }
+
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(15)
+  doc.text('Relatório de Vistoria de Entrega', 46, 11.5)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(190, 198, 210)
+  doc.text(subtitulo, 46, 17.5)
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(10)
+  doc.setTextColor(255, 255, 255)
+  doc.text(direita1, pw - 14, 11.5, { align: 'right' })
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(190, 198, 210)
+  doc.text(direita2, pw - 14, 17.5, { align: 'right' })
+}
+
+function tituloSecao(doc: jsPDF, texto: string, x: number, y: number): number {
+  doc.setFillColor(...COR_VERDE)
+  doc.rect(x, y - 4.2, 1.3, 5.6, 'F')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(...COR_TEXTO)
+  doc.text(texto, x + 4, y)
+  return y + 5
+}
+
+interface ItemCartao {
+  rotulo: string
+  valor: string
+  cor?: RGB
+  // false = texto normal (endereço, link do vídeo); padrão negrito
+  negrito?: boolean
+  // link pequeno ao lado do valor (ex: "ver no mapa")
+  link?: { texto: string; url: string }
+  // o próprio valor vira link (ex: vídeo)
+  valorLink?: string
+}
+
+const ALTURA_LINHA_NEGRITO = 4.6
+const ALTURA_LINHA_NORMAL = 4.2
+
+function linhasDoCartao(doc: jsPDF, item: ItemCartao, w: number): string[] {
+  const negrito = item.negrito ?? true
+  doc.setFont('helvetica', negrito ? 'bold' : 'normal')
+  doc.setFontSize(negrito ? 10 : 9)
+  return doc.splitTextToSize(item.valor || '-', w - 8)
+}
+
+function alturaCartao(doc: jsPDF, item: ItemCartao, w: number): number {
+  const n = linhasDoCartao(doc, item, w).length
+  return 9.5 + n * ((item.negrito ?? true) ? ALTURA_LINHA_NEGRITO : ALTURA_LINHA_NORMAL)
+}
+
+// Cartão cinza com rótulo pequeno em cima e valor embaixo
+function desenharCartao(doc: jsPDF, item: ItemCartao, x: number, y: number, w: number, h: number) {
+  const negrito = item.negrito ?? true
+  const linhas = linhasDoCartao(doc, item, w)
+  const alturaLinha = negrito ? ALTURA_LINHA_NEGRITO : ALTURA_LINHA_NORMAL
+
+  doc.setFillColor(...COR_CARTAO)
+  doc.setDrawColor(...COR_BORDA)
+  doc.setLineWidth(0.25)
+  doc.roundedRect(x, y, w, h, 1.5, 1.5, 'FD')
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7)
+  doc.setTextColor(...COR_ROTULO)
+  doc.text(item.rotulo.toUpperCase(), x + 4, y + 5)
+
+  doc.setFont('helvetica', negrito ? 'bold' : 'normal')
+  doc.setFontSize(negrito ? 10 : 9)
+  doc.setTextColor(...(item.valorLink ? COR_LINK : item.cor ?? COR_TEXTO))
+  linhas.forEach((l, i) => {
+    const ly = y + 10.5 + i * alturaLinha
+    if (item.valorLink) doc.textWithLink(l, x + 4, ly, { url: item.valorLink })
+    else doc.text(l, x + 4, ly)
+  })
+
+  if (item.link && linhas.length === 1) {
+    const larguraValor = doc.getTextWidth(linhas[0])
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...COR_LINK)
+    doc.textWithLink(item.link.texto, x + 4 + larguraValor + 3, y + 10.5, { url: item.link.url })
+  }
+
+  doc.setTextColor(...COR_TEXTO)
+}
+
+// Linha de cartões lado a lado, todos com a altura do maior. Devolve a altura.
+function linhaCartoes(doc: jsPDF, itens: ItemCartao[], x: number, y: number, larguraTotal: number, espaco = 3.5): number {
+  const w = (larguraTotal - espaco * (itens.length - 1)) / itens.length
+  const h = Math.max(...itens.map((it) => alturaCartao(doc, it, w)))
+  itens.forEach((it, i) => desenharCartao(doc, it, x + i * (w + espaco), y, w, h))
+  return h
+}
+
+function iconeCheck(doc: jsPDF, x: number, y: number, tam = 3.6) {
+  doc.setFillColor(...COR_VERDE)
+  doc.roundedRect(x, y, tam, tam, 0.6, 0.6, 'F')
+  doc.setDrawColor(255, 255, 255)
+  doc.setLineWidth(0.5)
+  doc.line(x + tam * 0.22, y + tam * 0.52, x + tam * 0.42, y + tam * 0.72)
+  doc.line(x + tam * 0.42, y + tam * 0.72, x + tam * 0.78, y + tam * 0.3)
+}
+
+function linhaAceite(doc: jsPDF, quando: Date | null, x: number, y: number) {
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  if (quando) {
+    iconeCheck(doc, x, y - 3)
+    doc.setTextColor(...COR_VERDE)
+    doc.text(`ACEITO PELO LOCATÁRIO EM ${fmtDataHora(quando)}`, x + 6, y)
+  } else {
+    doc.setTextColor(...COR_VERMELHA)
+    doc.text('NÃO ACEITO', x, y)
+  }
+  doc.setTextColor(...COR_TEXTO)
+}
+
+function desenharImagemAjustada(doc: jsPDF, dataUrl: string, x: number, y: number, w: number, h: number) {
+  const props = doc.getImageProperties(dataUrl)
+  const escala = Math.min(w / props.width, h / props.height)
+  const iw = props.width * escala
+  const ih = props.height * escala
+  doc.addImage(dataUrl, 'JPEG', x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+}
+
+// Cartão de termo: título, texto e linha "Aceito pelo locatário em ...". Devolve a altura.
+function cartaoTermo(doc: jsPDF, titulo: string, texto: string, textoNegrito: boolean, destaque: boolean, aceite: Date | null, x: number, y: number, w: number): number {
+  const lineH = 4.6
+  doc.setFont('helvetica', textoNegrito ? 'bold' : 'normal')
+  doc.setFontSize(9.5)
+  const linhas: string[] = doc.splitTextToSize(texto, w - 16)
+  const h = 14 + linhas.length * lineH + 10
+
+  if (destaque) {
+    doc.setFillColor(236, 248, 241)
+    doc.setDrawColor(...COR_VERDE)
+    doc.setLineWidth(0.5)
+  } else {
+    doc.setFillColor(...COR_CARTAO)
+    doc.setDrawColor(...COR_BORDA)
+    doc.setLineWidth(0.25)
+  }
+  doc.roundedRect(x, y, w, h, 1.5, 1.5, 'FD')
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(10)
+  doc.setTextColor(...COR_TEXTO)
+  doc.text(titulo, x + 8, y + 8)
+
+  doc.setFont('helvetica', textoNegrito ? 'bold' : 'normal')
+  doc.setFontSize(9.5)
+  linhas.forEach((l, i) => doc.text(l, x + 8, y + 14 + i * lineH))
+
+  linhaAceite(doc, aceite, x + 8, y + h - 5)
+  return h
+}
+
+export async function gerarPdfVistoriaEntregaNovo(dados: DadosVistoriaEntregaNovoPDF): Promise<Blob> {
+  const doc = new jsPDF('p', 'mm', 'a4')
+  const pw = doc.internal.pageSize.getWidth()
+  const ph = doc.internal.pageSize.getHeight()
+  const margem = 14
+  const largura = pw - margem * 2
+  const gap = 3.5
+
+  const dataHora = fmtDataHora(dados.dataHora)
+  const direita1 = `Contrato ${dados.contrato}  ·  ${dados.placa}`
+
+  const selfie = dados.selfieDataUrl ? await compressImage(dados.selfieDataUrl) : null
+  const fotos = await comprimirFotos(dados.fotos)
+  const endereco = await textoLocalizacao(dados.geoLocation)
+
+  const celular = dados.geoLocation && dados.geoLocation !== 'negado' ? dados.geoLocation : null
+  const moto = dados.rastreador
+  const textoCelular = celular
+    ? fmtCoord(celular.lat, celular.lng)
+    : dados.geoLocation === 'negado' ? 'Localização negada pelo locatário' : 'Não disponível'
+
+  // ═══ PÁGINA 1: dados, geolocalização, dispositivo, vídeo ═══
+  await cabecalhoNovo(doc, 'Modo Corre · Gestão de frota', direita1, dataHora)
+  let y = 36
+
+  y = tituloSecao(doc, 'DADOS DA ENTREGA', margem, y) + 1
+  y += linhaCartoes(doc, [
+    { rotulo: 'Contrato', valor: dados.contrato },
+    { rotulo: 'Placa', valor: dados.placa },
+    { rotulo: 'KM', valor: `${dados.km} km` },
+    { rotulo: 'Data e hora', valor: dataHora },
+  ], margem, y, largura) + gap
+  y += linhaCartoes(doc, [
+    { rotulo: 'Locatário', valor: dados.locatario },
+    { rotulo: 'CPF / CNPJ', valor: fmtCpfCnpj(dados.cpf) },
+    { rotulo: 'Modelo da moto', valor: dados.modeloMoto },
+    { rotulo: 'Unidade', valor: dados.unidade },
+  ], margem, y, largura) + gap
+  y += linhaCartoes(doc, [
+    { rotulo: 'Endereço da vistoria', valor: endereco, negrito: false },
+  ], margem, y, largura) + 8
+
+  y = tituloSecao(doc, 'GEOLOCALIZAÇÃO', margem, y) + 1
+  y += linhaCartoes(doc, [
+    {
+      rotulo: 'Celular do locatário (lat, long)',
+      valor: textoCelular,
+      link: celular ? { texto: 'ver no mapa', url: linkMapa(celular.lat, celular.lng) } : undefined,
+    },
+    {
+      rotulo: 'Moto — rastreador (lat, long)',
+      valor: moto ? fmtCoord(moto.lat, moto.lng) : 'Não disponível',
+      link: moto ? { texto: 'ver no mapa', url: linkMapa(moto.lat, moto.lng) } : undefined,
+    },
+  ], margem, y, largura) + gap
+  y += linhaCartoes(doc, [
+    {
+      rotulo: 'Distância celular × moto',
+      valor: celular && moto ? fmtDistancia(distanciaMetros(celular, moto)) : 'Não disponível',
+      cor: celular && moto ? COR_VERDE : undefined,
+    },
+    {
+      rotulo: 'Posição do rastreador em',
+      valor: moto?.dataHora ? fmtDataHora(new Date(moto.dataHora)) : 'Não disponível',
+    },
+  ], margem, y, largura) + 8
+
+  y = tituloSecao(doc, 'DISPOSITIVO DO LOCATÁRIO', margem, y) + 1
+  y += linhaCartoes(doc, [
+    { rotulo: 'Modelo do celular', valor: dados.dispositivo.modelo },
+    { rotulo: 'Endereço IP', valor: dados.ip },
+  ], margem, y, largura) + gap
+  y += linhaCartoes(doc, [
+    { rotulo: 'Sistema / navegador', valor: dados.dispositivo.sistema },
+    {
+      rotulo: 'Status do rastreador',
+      valor: dados.rastreadorAtivo ? 'Rastreador e bloqueador ativos' : 'Rastreador sem sinal',
+      cor: dados.rastreadorAtivo ? COR_VERDE : COR_VERMELHA,
+    },
+  ], margem, y, largura) + 8
+
+  if (dados.videoUrl) {
+    y = tituloSecao(doc, 'VÍDEO DA VISTORIA', margem, y) + 1
+    linhaCartoes(doc, [
+      { rotulo: 'Link do vídeo', valor: dados.videoUrl, negrito: false, valorLink: dados.videoUrl },
+    ], margem, y, largura)
+  }
+
+  // ═══ PÁGINA 2: fotos em grade 3×2 ═══
+  doc.addPage()
+  await cabecalhoNovo(doc, 'Registro fotográfico', direita1, dataHora)
+  y = tituloSecao(doc, 'FOTOS DA VISTORIA', margem, 36) + 1
+
+  const grade = [{ label: 'Selfie do locatário', dataUrl: selfie }, ...fotos]
+  const colunas = 3
+  const espacoFoto = 5
+  const celW = (largura - espacoFoto * (colunas - 1)) / colunas
+  const celH = 106
+  const legendaH = 9
+  grade.forEach((f, i) => {
+    const cx = margem + (i % colunas) * (celW + espacoFoto)
+    const cy = y + Math.floor(i / colunas) * (celH + espacoFoto)
+    const areaH = celH - legendaH - 2
+    doc.setFillColor(...COR_CARTAO)
+    doc.setDrawColor(...COR_BORDA)
+    doc.setLineWidth(0.25)
+    doc.roundedRect(cx, cy, celW, celH, 1.5, 1.5, 'FD')
+    let desenhou = false
+    if (f.dataUrl) {
+      try {
+        desenharImagemAjustada(doc, f.dataUrl, cx + 1, cy + 1, celW - 2, areaH)
+        desenhou = true
+      } catch { /* cai no aviso abaixo */ }
+    }
+    if (!desenhou) {
+      doc.setFont('helvetica', 'italic')
+      doc.setFontSize(8)
+      doc.setTextColor(...COR_ROTULO)
+      doc.text('Foto não disponível', cx + celW / 2, cy + areaH / 2, { align: 'center' })
+    }
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...COR_TEXTO)
+    doc.text(f.label.toUpperCase(), cx + celW / 2, cy + celH - 3.5, { align: 'center' })
+  })
+
+  // ═══ PÁGINA 3: termos e registro do aceite ═══
+  doc.addPage()
+  await cabecalhoNovo(doc, 'Termos de aceite', direita1, dataHora)
+
+  y = tituloSecao(doc, 'TERMO DE ACEITE DO RASTREADOR', margem, 36) + 1
+  y += cartaoTermo(doc, TERMO_RASTREADOR_TITULO, TERMO_RASTREADOR_TEXTO, false, false, dados.aceiteRastreador, margem, y, largura) + 8
+
+  y = tituloSecao(doc, 'TERMO DE CIÊNCIA', margem, y) + 1
+  y += cartaoTermo(doc, TERMO_CIENCIA_TITULO, TERMO_CIENCIA_TEXTO, true, true, dados.aceiteCiencia, margem, y, largura) + 8
+
+  // Data do aceite = o último dos dois aceites
+  const aceites = [dados.aceiteRastreador, dados.aceiteCiencia].filter((d): d is Date => !!d)
+  const dataAceite = aceites.length ? new Date(Math.max(...aceites.map((d) => d.getTime()))) : null
+
+  y = tituloSecao(doc, 'REGISTRO ELETRÔNICO DO ACEITE', margem, y) + 1
+  y += linhaCartoes(doc, [
+    { rotulo: 'Locatário', valor: dados.locatario },
+    { rotulo: 'CPF / CNPJ', valor: fmtCpfCnpj(dados.cpf) },
+  ], margem, y, largura) + gap
+  y += linhaCartoes(doc, [
+    { rotulo: 'Data e hora do aceite', valor: dataAceite ? fmtDataHora(dataAceite) : 'Não aceito' },
+    { rotulo: 'Endereço IP', valor: dados.ip },
+  ], margem, y, largura) + gap
+  y += linhaCartoes(doc, [
+    { rotulo: 'Modelo do celular', valor: dados.dispositivo.modelo },
+    { rotulo: 'Localização do celular', valor: textoCelular },
+  ], margem, y, largura) + 6
+
+  // Selfie pequena + texto legal
+  const selfieTam = 38
+  let xTexto = margem
+  if (selfie) {
+    doc.setDrawColor(...COR_BORDA)
+    doc.setLineWidth(0.25)
+    doc.rect(margem, y, selfieTam, selfieTam)
+    try { desenharImagemAjustada(doc, selfie, margem + 0.5, y + 0.5, selfieTam - 1, selfieTam - 1) } catch { /* sem selfie */ }
+    xTexto = margem + selfieTam + 6
+  }
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(...COR_ROTULO)
+  const linhasLegal: string[] = doc.splitTextToSize(TEXTO_REGISTRO_ACEITE, pw - margem - xTexto)
+  linhasLegal.forEach((l, i) => doc.text(l, xTexto, y + 4 + i * 3.8))
+
+  // Rodapé em todas as páginas
+  const total = doc.getNumberOfPages()
+  const textoRodape = `Modo Corre · Vistoria de entrega · Contrato ${dados.contrato} · ${dados.placa}`
+  for (let i = 1; i <= total; i++) {
+    doc.setPage(i)
+    doc.setDrawColor(...COR_BORDA)
+    doc.setLineWidth(0.25)
+    doc.line(margem, ph - 13, pw - margem, ph - 13)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...COR_ROTULO)
+    doc.text(textoRodape, margem, ph - 8)
+    doc.text(`Página ${i} de ${total}`, pw - margem, ph - 8, { align: 'right' })
+  }
+
+  const blob = doc.output('blob')
+  console.log('[gerarPdfVistoriaEntregaNovo] tamanho final do PDF (MB):', (blob.size / 1024 / 1024).toFixed(2))
+  return blob
+}

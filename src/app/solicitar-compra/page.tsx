@@ -284,6 +284,7 @@ function valida(F: Form, passo: number, editando: boolean, dl0: string): Erros {
     if (F.ui && !F.du && !F.fi) e.fi = 'Escolha a frota ou marque que é da unidade.'
   }
   if (passo === 2) {
+    if (!F.oc.trim()) e.oc = recebePessoa(F.tp) ? 'Informe quem vai receber.' : 'Informe onde comprar.'
     if (!F.it.length) e.it = 'Adicione pelo menos um item.'
     F.it.forEach((x) => {
       if (x.ds.trim().length < 3) e['ds' + x.k] = 'Descreva o item.'
@@ -799,10 +800,10 @@ export default function SolicitarCompraPage() {
                   <>
                     <div className="space-y-1.5 max-w-xl">
                       <label htmlFor="sc-oc" className="text-sm font-semibold block">
-                        {recebePessoa(F.tp) ? 'Quem vai receber' : 'Onde comprar'} <span className="font-normal text-muted-foreground">(opcional)</span>
+                        {recebePessoa(F.tp) ? 'Quem vai receber' : 'Onde comprar'} <span className="text-red-600">*</span>
                       </label>
-                      <input id="sc-oc" value={F.oc} onChange={(e) => set('oc', e.target.value)} className={inputCls} placeholder={recebePessoa(F.tp) ? 'Nome de quem vai receber' : 'Loja, site ou pessoa'} />
-                      <p className="text-sm text-muted-foreground">{recebePessoa(F.tp) ? 'Nome da pessoa ou da empresa que vai receber o pagamento.' : 'Loja, site ou pessoa. Em serviço, comissão e reembolso, o campo vira "Quem vai receber".'}</p>
+                      <input id="sc-oc" value={F.oc} onChange={(e) => set('oc', e.target.value)} className={`${inputCls} ${erros.oc ? errCls : ''}`} placeholder={recebePessoa(F.tp) ? 'Nome de quem vai receber' : 'Loja, site ou pessoa'} />
+                      <p className={`text-sm ${erros.oc ? 'text-red-600 font-medium' : 'text-muted-foreground'}`}>{erros.oc ?? (recebePessoa(F.tp) ? 'Nome da pessoa ou da empresa que vai receber o pagamento.' : 'Loja, site ou pessoa. Em serviço, comissão e reembolso, o campo vira "Quem vai receber".')}</p>
                     </div>
 
                     <div className="space-y-3">

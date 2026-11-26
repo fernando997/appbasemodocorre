@@ -574,7 +574,9 @@ export default function RecebimentoPage() {
       })
       const data = await res.json()
       if (data.placa) setPlacaBusca(data.placa)
-      if (data.dadosMoto) {
+      if (data.erroFipe) {
+        setErroBuscaFoto(data.erroFipe)
+      } else if (data.dadosMoto) {
         const chassi = (data.dadosMoto?.data?.veiculo?.chassi as string | undefined)?.toUpperCase().trim()
         if (chassi) abrirRecebimentoPorChassi(chassi, data.placa ?? '', data.dadosMoto, fotoUrl, file)
         else setErroBuscaFoto('Chassi não identificado. Corrija a placa e consulte novamente.')
@@ -601,7 +603,9 @@ export default function RecebimentoPage() {
         body: JSON.stringify({ placa }),
       })
       const data = await res.json()
-      if (data.dadosMoto) {
+      if (data.erroFipe) {
+        setErroBuscaFoto(data.erroFipe)
+      } else if (data.dadosMoto) {
         const chassi = (data.dadosMoto?.data?.veiculo?.chassi as string | undefined)?.toUpperCase().trim()
         if (chassi) abrirRecebimentoPorChassi(chassi, placa, data.dadosMoto, fotoBusca, fotoBuscaFile)
         else setErroBuscaFoto('Chassi não encontrado para esta placa.')
@@ -637,7 +641,9 @@ export default function RecebimentoPage() {
       const data = await res.json()
 
       if (data.placa) setPlacaInput(data.placa)
-      if (data.dadosMoto) {
+      if (data.erroFipe) {
+        setErroChassi(data.erroFipe)
+      } else if (data.dadosMoto) {
         setDadosMoto(data.dadosMoto)
 
         const chassiFipe = (data.dadosMoto?.data?.veiculo?.chassi as string | undefined)?.toUpperCase().trim()

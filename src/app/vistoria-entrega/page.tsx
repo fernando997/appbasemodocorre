@@ -2,10 +2,16 @@
 
 import { useState, useRef, useEffect, useCallback, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Camera, Video, Gauge, MapPin, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, Loader2, XCircle, ImageIcon, UserCircle } from 'lucide-react'
+import { Camera, Video, Gauge, MapPin, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, Loader2, XCircle, ImageIcon, UserCircle, FileCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { gerarPdfVistoriaEntrega } from '@/lib/gerar-pdf-vistoria'
+import {
+  gerarPdfVistoriaEntregaNovo,
+  TERMO_RASTREADOR_TITULO,
+  TERMO_RASTREADOR_TEXTO,
+  TERMO_CIENCIA_TITULO,
+  TERMO_CIENCIA_TEXTO,
+} from '@/lib/gerar-pdf-vistoria'
 import { MSG_POSICAO_DESATUALIZADA, posicaoDesatualizada, posicaoValida, type LocalizacaoRastreador } from '@/lib/rastreador'
 
 // Situação de cada rastreador no teste: posição recente, posição com mais de 4h, ou nenhuma
@@ -53,9 +59,15 @@ const ETAPAS = [
   { label: 'Video', icon: Video },
   { label: 'KM', icon: Gauge },
   { label: 'Local', icon: MapPin },
+  { label: 'Termos', icon: FileCheck },
   { label: 'Envio', icon: Loader2 },
   { label: 'Fim', icon: CheckCircle2 },
 ]
+
+// Índices das etapas que têm tratamento especial
+const ETAPA_TERMOS = 7
+const ETAPA_ENVIO = 8
+const ETAPA_FIM = 9
 
 const STEP_THEMES = [
   { color: '#3B82F6', name: 'purple' },
@@ -65,9 +77,63 @@ const STEP_THEMES = [
   { color: '#EC4899', name: 'pink' },
   { color: '#14B8A6', name: 'teal' },
   { color: '#8B5CF6', name: 'violet' },
+  { color: '#22C55E', name: 'green' },
   { color: '#3B82F6', name: 'purple' },
   { color: '#22C55E', name: 'green' },
 ]
+
+// Modelo do celular e sistema/navegador para o PDF. No Android (Chrome) o
+// userAgentData devolve o modelo; no iPhone o navegador não informa o modelo exato.
+async function detectarDispositivo(): Promise<{ modelo: string; sistema: string }> {
+  const ua = navigator.userAgent
+
+  let sistema = 'Desconhecido'
+  const android = ua.match(/Android\s([\d.]+)/)
+  const ios = ua.match(/(?:iPhone|iPad|iPod).*?OS\s([\d_]+)/)
+  if (android) sistema = `Android ${android[1]}`
+  else if (ios) sistema = `iOS ${ios[1].replace(/_/g, '.')}`
+  else if (/Windows NT/.test(ua)) sistema = 'Windows'
+  else if (/Mac OS X/.test(ua)) sistema = 'macOS'
+  else if (/Linux/.test(ua)) sistema = 'Linux'
+
+  let navegador = 'Navegador desconhecido'
+  const nav: [RegExp, string][] = [
+    [/SamsungBrowser\/(\d+)/, 'Samsung Internet'],
+    [/EdgA?\/(\d+)/, 'Edge'],
+    [/OPR\/(\d+)/, 'Opera'],
+    [/CriOS\/(\d+)/, 'Chrome'],
+    [/FxiOS\/(\d+)/, 'Firefox'],
+    [/Firefox\/(\d+)/, 'Firefox'],
+    [/Chrome\/(\d+)/, 'Chrome'],
+    [/Version\/(\d+).*Safari/, 'Safari'],
+  ]
+  for (const [re, nome] of nav) {
+    const m = ua.match(re)
+    if (m) { navegador = `${nome} ${m[1]}`; break }
+  }
+
+  let modelo = ''
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const uaData = (navigator as any).userAgentData
+    if (uaData?.getHighEntropyValues) {
+      const v = await uaData.getHighEntropyValues(['model'])
+      if (v?.model) modelo = String(v.model)
+    }
+  } catch { /* sem userAgentData */ }
+  if (!modelo && android) {
+    const m = ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\sBuild\/[^;)]*)?\)/)
+    if (m && m[1].trim() !== 'K') modelo = m[1].trim()
+  }
+  if (!modelo) {
+    if (/iPhone/.test(ua)) modelo = 'iPhone'
+    else if (/iPad/.test(ua)) modelo = 'iPad'
+    else if (android) modelo = 'Android'
+    else modelo = 'Computador'
+  }
+
+  return { modelo, sistema: `${sistema} · ${navegador}` }
+}
 
 function GradientBorderCard({ children, etapaKey, themeColor }: { children: React.ReactNode; etapaKey: number; themeColor: string }) {
   return (
@@ -133,9 +199,19 @@ function VistoriaEntregaContent() {
   const [fotoCnhUrl, setFotoCnhUrl] = useState<string | null>(null)
   const [pularVerificacaoFacial, setPularVerificacaoFacial] = useState(false)
 
+  // Dados do locatario e do contrato (para o PDF)
+  const [locatarioNome, setLocatarioNome] = useState('')
+  const [locatarioCpf, setLocatarioCpf] = useState('')
+  const [unidadeId, setUnidadeId] = useState('')
+
   // Dados do veiculo
   const [veiculoKm, setVeiculoKm] = useState<number | null>(null)
+  const [veiculoModelo, setVeiculoModelo] = useState('')
   const [carregandoVeiculo, setCarregandoVeiculo] = useState(true)
+
+  // Etapa Termos - horario de cada aceite (null = nao aceito)
+  const [aceiteRastreador, setAceiteRastreador] = useState<Date | null>(null)
+  const [aceiteCiencia, setAceiteCiencia] = useState<Date | null>(null)
 
   // Etapa 0 - Selfie
   const [selfie, setSelfie] = useState<string | null>(null)
@@ -193,6 +269,11 @@ function VistoriaEntregaContent() {
         const isEmpty = cliente == null || (typeof cliente === 'object' && Object.keys(cliente).length === 0)
         setContratoApto(!isEmpty)
         setPularVerificacaoFacial(String(data.response?.contrato?.['Verificação-facial']).toUpperCase() === 'FALSO')
+        if (!isEmpty) {
+          setLocatarioNome(String(cliente.nome_completo ?? ''))
+          setLocatarioCpf(String(cliente.cpf ?? ''))
+        }
+        setUnidadeId(String(data.response?.contrato?.unidade ?? ''))
         if (!isEmpty && cliente.foto_cnh) {
           const url = cliente.foto_cnh.startsWith('//') ? `https:${cliente.foto_cnh}` : cliente.foto_cnh
           setFotoCnhUrl(url)
@@ -213,6 +294,7 @@ function VistoriaEntregaContent() {
       .then(data => {
         const kmVal = data.response?.veiculo?.km
         if (kmVal != null) setVeiculoKm(Number(kmVal))
+        setVeiculoModelo(String(data.response?.veiculo?.modelo ?? ''))
       })
       .catch(() => {})
       .finally(() => setCarregandoVeiculo(false))
@@ -461,6 +543,7 @@ function VistoriaEntregaContent() {
         if (veiculoKm != null && Number(km) < veiculoKm) return false
         return true
       }
+      case ETAPA_TERMOS: return !!aceiteRastreador && !!aceiteCiencia
       default: return true
     }
   }
@@ -583,22 +666,66 @@ function VistoriaEntregaContent() {
         }
       }
 
+      // Dados extras do PDF: IP + nome da unidade (servidor), posição atual
+      // da moto (rastreador) e aparelho do locatário. Falha em qualquer um
+      // não impede a vistoria — o PDF mostra "Não disponível".
+      const placaFmt = placa!.trim().toUpperCase()
+      const [infoServidor, posicaoMoto, dispositivo] = await Promise.all([
+        fetch('/api/meu-ip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ unidade: unidadeId }),
+        })
+          .then(r => r.json())
+          .catch(() => null) as Promise<{ ip?: string | null; unidade?: string | null } | null>,
+        fetch('/api/rastreador', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ placa: placaFmt }),
+        })
+          .then(r => r.json())
+          .then(data => {
+            const principal: LocalizacaoRastreador | undefined = data?.localizacoes?.principal
+            const backup: LocalizacaoRastreador | undefined = data?.localizacoes?.backup
+            const loc = posicaoValida(principal) ? principal : posicaoValida(backup) ? backup : null
+            return loc && loc.lat != null && loc.long != null
+              ? { lat: Number(loc.lat), lng: Number(loc.long), dataHora: loc.dataHora ?? null }
+              : null
+          })
+          .catch(() => null),
+        detectarDispositivo().catch(() => ({ modelo: 'Não identificado', sistema: 'Não identificado' })),
+      ])
+
+      const fotoPorId = (id: (typeof FOTOS_ENTREGA)[number]['id']) => fotos[id] || null
+
       let pdfBlob: Blob
       try {
-        pdfBlob = await gerarPdfVistoriaEntrega({
-          placa: placa!.trim().toUpperCase(),
+        pdfBlob = await gerarPdfVistoriaEntregaNovo({
+          placa: placaFmt,
           contrato: contrato!,
           km,
+          dataHora: new Date(),
+          locatario: locatarioNome || 'Não informado',
+          cpf: locatarioCpf || 'Não informado',
+          modeloMoto: veiculoModelo || 'Não informado',
+          unidade: infoServidor?.unidade || 'Não informada',
           selfieDataUrl: selfie,
           fotos: [
-            { label: 'Foto da Placa', dataUrl: fotoPlaca },
-            ...FOTOS_ENTREGA.map(f => ({
-              label: f.label,
-              dataUrl: fotos[f.id] || null,
-            })),
+            { label: 'Placa', dataUrl: fotoPlaca },
+            { label: 'Frente', dataUrl: fotoPorId('frente') },
+            { label: 'Traseira', dataUrl: fotoPorId('traseira') },
+            { label: 'Lado direito (pesinho)', dataUrl: fotoPorId('ladoDireito') },
+            { label: 'Lado esquerdo (escapamento)', dataUrl: fotoPorId('ladoEsquerdo') },
           ],
           geoLocation: localizacaoAtual,
+          rastreador: posicaoMoto,
+          // A vistoria só começa com principal e backup respondendo (teste do início)
+          rastreadorAtivo: rastreador.status === 'ok',
+          dispositivo,
+          ip: infoServidor?.ip || 'Não identificado',
           videoUrl,
+          aceiteRastreador,
+          aceiteCiencia,
         })
       } catch (err) {
         throw new Error(`Erro ao gerar PDF: ${String(err)}`)
@@ -628,7 +755,7 @@ function VistoriaEntregaContent() {
         throw new Error(`Erro ao registrar vistoria: ${String(err)}`)
       }
 
-      mudarEtapa(8)
+      mudarEtapa(ETAPA_FIM)
     } catch (err) {
       setErroEnvio(String(err))
     } finally {
@@ -652,11 +779,7 @@ function VistoriaEntregaContent() {
       }
       setKmErro('')
     }
-    if (etapa === 6) {
-      mudarEtapa(7)
-      return
-    }
-    if (etapa === 7) {
+    if (etapa === ETAPA_ENVIO) {
       finalizarVistoria()
       return
     }
@@ -1093,7 +1216,43 @@ function VistoriaEntregaContent() {
           </InfoCard>
         )
 
-      case 7:
+      case ETAPA_TERMOS: {
+        const termos = [
+          { titulo: TERMO_RASTREADOR_TITULO, texto: TERMO_RASTREADOR_TEXTO, aceite: aceiteRastreador, setAceite: setAceiteRastreador, destaque: false },
+          { titulo: TERMO_CIENCIA_TITULO, texto: TERMO_CIENCIA_TEXTO, aceite: aceiteCiencia, setAceite: setAceiteCiencia, destaque: true },
+        ]
+        return (
+          <InfoCard etapaKey={etapaKey} themeColor={theme.color}>
+            <div className="flex flex-col items-center gap-4">
+              <StepIcon icon={FileCheck} />
+              <div className="text-center">
+                <h2 className="text-xl font-bold text-white">Termos de aceite</h2>
+                <p className="text-sm text-white/60 mt-1">Leia e aceite os dois termos para continuar.</p>
+              </div>
+              {termos.map((t) => (
+                <div
+                  key={t.titulo}
+                  className={`w-full rounded-xl p-4 border ${t.destaque ? 'bg-[#22C55E]/10 border-[#22C55E]/40' : 'bg-white/5 border-white/10'}`}
+                >
+                  <p className="text-sm font-bold text-white mb-2">{t.titulo}</p>
+                  <p className={`text-xs leading-relaxed ${t.destaque ? 'text-white font-semibold' : 'text-white/75'}`}>{t.texto}</p>
+                  <label className="flex items-center gap-3 mt-3 cursor-pointer select-none min-h-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={!!t.aceite}
+                      onChange={(e) => t.setAceite(e.target.checked ? new Date() : null)}
+                      className="w-5 h-5 accent-[#22C55E] shrink-0"
+                    />
+                    <span className={`text-sm font-semibold ${t.aceite ? 'text-[#4ADE80]' : 'text-white/80'}`}>Li e aceito</span>
+                  </label>
+                </div>
+              ))}
+            </div>
+          </InfoCard>
+        )
+      }
+
+      case ETAPA_ENVIO:
         return (
           <div
             key={etapaKey}
@@ -1141,7 +1300,7 @@ function VistoriaEntregaContent() {
           </div>
         )
 
-      case 8:
+      case ETAPA_FIM:
         return (
           <div
             key={etapaKey}
@@ -1180,7 +1339,7 @@ function VistoriaEntregaContent() {
     }
   }
 
-  const showNav = etapa !== 3 && etapa !== 7 && etapa !== 8
+  const showNav = etapa !== 3 && etapa !== ETAPA_ENVIO && etapa !== ETAPA_FIM
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#080C1F] via-[#1B2043] to-[#2E4080] flex flex-col relative overflow-hidden">
@@ -1292,8 +1451,8 @@ function VistoriaEntregaContent() {
                 disabled={!podeAvancar() || enviando}
                 className="flex-1 bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:shadow-[0_0_25px_rgba(34,197,94,0.5)] shadow-[0_4px_15px_rgba(34,197,94,0.4)] text-white disabled:opacity-30 min-h-[52px] text-base font-bold transition-all duration-200"
               >
-                {etapa === 7 ? 'Finalizar' : 'Proximo'}
-                {etapa < 7 && <ChevronRight className="w-4 h-4 ml-1" />}
+                {etapa === ETAPA_ENVIO ? 'Finalizar' : 'Proximo'}
+                {etapa < ETAPA_ENVIO && <ChevronRight className="w-4 h-4 ml-1" />}
               </Button>
             </div>
           </div>

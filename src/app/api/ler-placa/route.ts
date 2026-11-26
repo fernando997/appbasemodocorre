@@ -16,14 +16,24 @@ function corrigirPlacaMercosul(placa: string): string {
   }).join('')
 }
 
-// FIPE fora do ar não pode derrubar a leitura — devolve a placa com dadosMoto null
-async function consultarFipe(placa: string): Promise<unknown> {
+// FIPE fora do ar não pode derrubar a leitura — devolve a placa com dadosMoto null.
+// Quando a FIPE responde só com "message" (ex: "Limite de uso atingido"), devolve
+// dadosMoto null + erroFipe com o texto pra tela mostrar.
+async function consultarFipe(placa: string): Promise<{ dadosMoto: unknown; erroFipe?: string }> {
   try {
     const res = await fetch(`${FIPE_URL}/${placa}?key=${FIPE_KEY}`)
-    return await res.json()
+    const json = await res.json()
+    if (json && typeof json === 'object' && !('data' in json) && typeof json.message === 'string') {
+      console.error('[ler-placa] FIPE respondeu erro:', json.message)
+      const erroFipe = /limite/i.test(json.message)
+        ? 'Limite de consultas da FIPE atingido. Não é possível buscar o chassi agora. Avise o suporte.'
+        : `Erro na consulta FIPE: ${json.message}`
+      return { dadosMoto: null, erroFipe }
+    }
+    return { dadosMoto: json }
   } catch (err) {
     console.error('[ler-placa] Falha na FIPE:', err)
-    return null
+    return { dadosMoto: null }
   }
 }
 
@@ -34,7 +44,7 @@ export async function POST(req: NextRequest) {
     // chamada direta com placa já conhecida — pula a IA
     if (body.placa) {
       const placa = (body.placa as string).toUpperCase().replace(/[^A-Z0-9]/g, '')
-      return NextResponse.json({ placa, dadosMoto: await consultarFipe(placa) })
+      return NextResponse.json({ placa, ...(await consultarFipe(placa)) })
     }
 
     const { image } = body
@@ -123,7 +133,7 @@ PLACA: (os 7 caracteres finais no formato LLLNLNN, sem espaços/traços/pontuaç
     }
 
     // 2. FIPE API — consulta por placa
-    return NextResponse.json({ placa, dadosMoto: await consultarFipe(placa) })
+    return NextResponse.json({ placa, ...(await consultarFipe(placa)) })
   } catch (err) {
     return NextResponse.json({ erro: String(err) }, { status: 500 })
   }

@@ -17,6 +17,7 @@ const API_PUBLICAS = [
   '/api/upload-foto',
   '/api/rastreador',
   '/api/validar-facial',
+  '/api/meu-ip',
   '/api/modotrack-criar-os-manutencao',
   '/api/modotrack-transferir-unidade',
   '/api/webhook-instalacao',
