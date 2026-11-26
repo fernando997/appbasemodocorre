@@ -27,6 +27,8 @@ type Loc = {
   plataforma: Plataforma | null
   dataHora: string | null
   desatualizada: boolean
+  // IMEI do equipamento (vem da ModoTrack; GETRAK e tag ficam sem)
+  imei?: string | null
 }
 type Resultado = {
   ok: boolean
@@ -248,8 +250,10 @@ function dataHoraModotrack(item: any): number | null {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function locModotrack(item: any): Loc {
-  if (item?.latitude == null || item?.longitude == null) return SEM_SINAL
-  return montarLoc(Number(item.latitude), Number(item.longitude), 'MODOTRACK', dataHoraModotrack(item))
+  // IMEI vai junto mesmo sem posição — ajuda a conferir qual equipamento está cadastrado
+  const imei = item?.imei != null && String(item.imei).trim() !== '' ? String(item.imei).trim() : null
+  if (item?.latitude == null || item?.longitude == null) return { ...SEM_SINAL, imei }
+  return { ...montarLoc(Number(item.latitude), Number(item.longitude), 'MODOTRACK', dataHoraModotrack(item)), imei }
 }
 
 async function buscarModotrack(placaFmt: string): Promise<{ principal: Loc; backup: Loc; tag: Loc }> {

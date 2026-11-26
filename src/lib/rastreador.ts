@@ -18,6 +18,8 @@ export type LocalizacaoRastreador = {
   dataHora?: string | null
   // true quando a posição tem mais de 4h ou não tem data
   desatualizada?: boolean
+  // IMEI do equipamento (só a ModoTrack informa)
+  imei?: string | null
 }
 
 type LocParcial = Pick<LocalizacaoRastreador, 'lat' | 'long' | 'desatualizada'> | null | undefined

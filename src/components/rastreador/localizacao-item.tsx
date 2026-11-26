@@ -83,6 +83,11 @@ export function LocalizacaoRastreadorItem({
           ) : (
             <p className="text-xs text-zinc-400">Sem sinal</p>
           )}
+          {loc.imei && (
+            <p className="text-xs text-muted-foreground">
+              IMEI: <span className="font-mono font-medium text-foreground select-all">{loc.imei}</span>
+            </p>
+          )}
         </div>
         {temSinal && (
           <a
