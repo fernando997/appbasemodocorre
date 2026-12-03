@@ -19,3 +19,11 @@ export const HELENA_API_KEY      = process.env.HELENA_API_KEY!
 export const RASTREADOR_SUPABASE_URL      = process.env.RASTREADOR_SUPABASE_URL!
 export const RASTREADOR_SUPABASE_KEY      = process.env.RASTREADOR_SUPABASE_KEY!
 export const RASTREADOR_SUPABASE_ANON_KEY = process.env.RASTREADOR_SUPABASE_ANON_KEY!
+
+// Canal Argus (chat do portal da base) — token e segredo entregues pela Modo Corre
+export const ARGUS_URL            = process.env.ARGUS_URL ?? 'https://webhook.modocorre.online/webhook/argus-base-mensagem'
+export const ARGUS_TOKEN          = process.env.ARGUS_TOKEN!          // cabeçalho X-Argus-Token
+export const ARGUS_WEBHOOK_SECRET = process.env.ARGUS_WEBHOOK_SECRET! // HMAC do X-Argus-Assinatura
+// Versão do Bubble onde estão os workflows NOVO-argus-* (ex.: 53lgt = dev-rafael).
+// Vazio = live. Tirar do .env quando os workflows forem para a live.
+export const ARGUS_BUBBLE_VERSAO  = process.env.ARGUS_BUBBLE_VERSAO ?? ''

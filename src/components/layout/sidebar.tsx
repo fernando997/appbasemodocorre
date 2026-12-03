@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   FileSignature,
   ShoppingCart,
+  Bot,
   X,
   LogOut,
 } from 'lucide-react'
@@ -31,6 +32,7 @@ const navItems = [
   { href: '/ocorrencias', label: 'Ocorrências', icon: AlertTriangle },
   { href: '/contratos-pendentes', label: 'Contratos Pendentes', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', icon: ShoppingCart },
+  { href: '/argus', label: 'Argus', icon: Bot },
 ]
 
 export function Sidebar({ onClose }: { onClose?: () => void }) {

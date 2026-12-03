@@ -21,6 +21,8 @@ const API_PUBLICAS = [
   '/api/modotrack-criar-os-manutencao',
   '/api/modotrack-transferir-unidade',
   '/api/webhook-instalacao',
+  // Resultado dos comandos do Argus — confere a assinatura HMAC sozinha
+  '/api/argus/webhook',
 ]
 
 function paginaPublica(pathname: string): boolean {

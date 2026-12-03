@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Home, LayoutDashboard, Bike, Activity, LogOut, ChevronDown, Check, Building2, KeyRound, AlertTriangle, FileSignature, ShoppingCart } from 'lucide-react'
+import { Home, LayoutDashboard, Bike, Activity, LogOut, ChevronDown, Check, Building2, KeyRound, AlertTriangle, FileSignature, ShoppingCart, Bot } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Sidebar } from './sidebar'
 import { setUnidadeAtiva } from '@/lib/unidade-ativa'
@@ -20,6 +20,7 @@ const navItems = [
   { href: '/ocorrencias', label: 'Ocorrências', labelMobile: 'Ocorr.', icon: AlertTriangle },
   { href: '/contratos-pendentes', label: 'Contratos', labelMobile: 'Contr.', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', labelMobile: 'Compra', icon: ShoppingCart },
+  { href: '/argus', label: 'Argus', labelMobile: 'Argus', icon: Bot },
 ]
 
 type Plataforma = 'ios' | 'android' | 'outro'

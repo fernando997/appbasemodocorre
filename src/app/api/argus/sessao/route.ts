@@ -1,0 +1,97 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { COOKIE_SESSAO, verificarToken } from '@/lib/sessao'
+import {
+  chamarBubbleArgus,
+  enviarAoArgus,
+  gerarSessaoId,
+  gravarRespostaArgus,
+  mensagemDeFalha,
+  normalizarPlaca,
+} from '@/lib/argus'
+
+// Espera o Argus (até 30 s) + gravações no Bubble: precisa de mais que o padrão da Vercel
+export const maxDuration = 60
+
+// POST /api/argus/sessao — abre ou encerra a sessão de conversa com o Argus.
+//
+// Abrir:    { acao: 'abrir', placa, nome, unidade }
+//   200 { sessao_id, retomada, resposta? , erro? }
+//       retomada = true quando o mesmo operador já tinha sessão aberta nessa placa
+//       resposta = resposta do Argus ao `tipo: inicio` (saudação e botões)
+//       erro     = mensagem para a tela quando o Argus não respondeu ao inicio
+//   409 { erro: 'EXISTE UMA SESSÃO EM ANDAMENTO PARA O USUÁRIO ...' }
+//
+// Encerrar: { acao: 'encerrar', sessao_id }
+//   200 { status }  (ENCERRADA; ABERTA = não é o dono da sessão)
+//
+// O operador (id) vem do cookie de sessão assinado — nunca do navegador.
+// Nome e unidade vêm da tela (só para exibir).
+export async function POST(req: NextRequest) {
+  const sessaoLogin = await verificarToken(req.cookies.get(COOKIE_SESSAO)?.value)
+  if (!sessaoLogin) return NextResponse.json({ erro: 'não autenticado' }, { status: 401 })
+  const operadorId = sessaoLogin.uid
+
+  const body = await req.json().catch(() => null)
+  const acao = body?.acao
+
+  try {
+    if (acao === 'abrir') {
+      const placa = normalizarPlaca(body?.placa)
+      const nome = String(body?.nome ?? '').trim()
+      const unidade = String(body?.unidade ?? '').trim()
+      if (placa.length !== 7) return NextResponse.json({ erro: 'Placa inválida' }, { status: 400 })
+      if (!nome) return NextResponse.json({ erro: 'Nome do operador não encontrado. Saia e entre de novo.' }, { status: 400 })
+
+      const novoId = gerarSessaoId()
+      const resp = await chamarBubbleArgus('NOVO-argus-abrir', {
+        sessao_id: novoId,
+        placa,
+        operador_id: operadorId,
+        nome,
+        unidade,
+      })
+
+      if (resp.ok !== 'sim') {
+        const dono = String(resp.nome ?? '').trim().toUpperCase() || 'OUTRO USUÁRIO'
+        return NextResponse.json(
+          { erro: `EXISTE UMA SESSÃO EM ANDAMENTO PARA O USUÁRIO ${dono}. Aguarde ele encerrar ou peça para ele encerrar` },
+          { status: 409 },
+        )
+      }
+
+      const sessaoId = String(resp.sessao_id ?? '')
+      if (!sessaoId) throw new Error('Bubble não devolveu o sessao_id')
+
+      // Mesmo operador já estava com essa placa: continua a sessão (a tela carrega o histórico)
+      if (sessaoId !== novoId) {
+        return NextResponse.json({ sessao_id: sessaoId, retomada: true })
+      }
+
+      // Sessão nova: avisa o Argus (tipo inicio) para ele mandar saudação e botões
+      const envio = await enviarAoArgus({
+        sessao_id: sessaoId,
+        message_id: `ini-${sessaoId}`,
+        placa,
+        operador: { id: operadorId, nome, unidade },
+        tipo: 'inicio',
+      })
+      if (!envio.ok) {
+        return NextResponse.json({ sessao_id: sessaoId, retomada: false, erro: mensagemDeFalha(envio.falha) })
+      }
+      await gravarRespostaArgus(sessaoId, envio.resposta)
+      return NextResponse.json({ sessao_id: sessaoId, retomada: false, resposta: envio.resposta })
+    }
+
+    if (acao === 'encerrar') {
+      const sessaoId = String(body?.sessao_id ?? '').trim()
+      if (!sessaoId) return NextResponse.json({ erro: 'sessao_id obrigatório' }, { status: 400 })
+      const resp = await chamarBubbleArgus('NOVO-argus-encerrar', { sessao_id: sessaoId, operador_id: operadorId })
+      return NextResponse.json({ status: String(resp.status ?? '') })
+    }
+
+    return NextResponse.json({ erro: 'acao inválida' }, { status: 400 })
+  } catch (err) {
+    console.error('[argus/sessao]', err)
+    return NextResponse.json({ erro: 'Servidor lento ou indisponível. Tente novamente.' }, { status: 502 })
+  }
+}
