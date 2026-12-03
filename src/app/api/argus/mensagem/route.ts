@@ -122,7 +122,11 @@ export async function POST(req: NextRequest) {
       tipo,
       texto: textoResumo,
     })
-    await gravarRespostaArgus(sessaoId, envio.resposta)
+    // Guarda também a resposta imediata como último estado (botões voltam ao recarregar a tela).
+    // Não guarda: sem mensagens (criaria a linha "[comando …]") nem comando ENVIADO — o resultado
+    // desse comando vem pelo webhook e pode já ter sido gravado; gravar agora apagaria o resultado.
+    const guardar = !!envio.resposta.mensagens?.length && envio.resposta.comando?.status !== 'ENVIADO'
+    await gravarRespostaArgus(sessaoId, envio.resposta, guardar ? JSON.stringify(envio.resposta) : undefined)
 
     return NextResponse.json({ message_id: messageId, resposta: envio.resposta, status })
   } catch (err) {

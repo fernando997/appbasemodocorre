@@ -2,8 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Bot, Send, Mic, Square, Loader2, LogOut, AlertTriangle, Clock, RotateCcw, Play, X, Sparkles } from 'lucide-react'
+import { Bot, Send, Mic, Square, Loader2, LogOut, AlertTriangle, Clock, RotateCcw, Play, X, Sparkles, Eye } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { getUnidadesAtivas } from '@/lib/unidade-ativa'
 
 // Canal Argus — chat do operador com o Argus, sempre dentro de uma sessão
@@ -36,8 +37,24 @@ type Item = {
 
 type MensagemHist = { message_id: string; origem: string; tipo: string; texto: string; horario: number }
 
-// Última sessão do operador (mostrada no header quando não há conversa aberta)
+// Última sessão do operador (mostrada no header, antes e durante a conversa)
 type UltimaSessao = { sessao_id: string; placa: string; aberta: boolean; motivo: string; encerrada_em: number }
+
+// Pergunta ao servidor qual é a última sessão do operador logado
+async function buscarUltimaSessao(): Promise<UltimaSessao | null | undefined> {
+  try {
+    const res = await fetch('/api/argus/sessao', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'ultima' }),
+    })
+    if (!res.ok) return undefined
+    const data = await res.json()
+    return data.ultima ?? null
+  } catch {
+    return undefined // falhou: mantém o que a tela já tem
+  }
+}
 
 const LIMITE_TEXTO = 1000
 const LIMITE_AUDIO_S = 120
@@ -202,7 +219,13 @@ function ArgusConteudo() {
   const [abrindo, setAbrindo] = useState(false)
   const [erroAbrir, setErroAbrir] = useState<string | null>(null)
   const [ultima, setUltima] = useState<UltimaSessao | null>(null)
-  const [reabrindo, setReabrindo] = useState(false)
+  // Última sessão encerrada aberta só para leitura (janela) — sessão encerrada não volta
+  const [vendo, setVendo] = useState<UltimaSessao | null>(null)
+  const [vendoMsgs, setVendoMsgs] = useState<MensagemHist[] | null>(null)
+  const [vendoResumo, setVendoResumo] = useState('')
+  const [vendoErro, setVendoErro] = useState<string | null>(null)
+  const vendoIdRef = useRef<string | null>(null)
+  const [voltando, setVoltando] = useState(false)
 
   const [itens, setItens] = useState<Item[]>([])
   const [opcoes, setOpcoes] = useState<Opcao[]>([])
@@ -233,11 +256,41 @@ function ArgusConteudo() {
   const ultimoResultadoRef = useRef<string>('')
   const fimRef = useRef<HTMLDivElement>(null)
   const operador = useRef<{ nome: string; unidade: string }>({ nome: '', unidade: '' })
+  // Sessão que a tela está mostrando agora — respostas atrasadas de outra sessão são ignoradas
+  const sessaoIdRef = useRef<string | null>(null)
+  // Comando atual (cópia do estado, para ler dentro das funções sem esperar o render)
+  const comandoRef = useRef<Comando | null>(null)
+  // Status final de cada comando já visto (comando_id → CONCLUIDO, ACATADO...).
+  // Evita voltar para ENVIADO quando o resultado chega antes da resposta do envio.
+  const finalizadosRef = useRef<Map<string, string>>(new Map())
+  // Endereços dos áudios gravados (liberados ao limpar a conversa e ao sair da tela)
+  const audioUrlsRef = useRef<string[]>([])
 
   useEffect(() => {
     operador.current = dadosOperador()
     const timers = timersRef.current
-    return () => timers.forEach((t) => clearTimeout(t))
+    const audios = audioUrlsRef.current
+    return () => {
+      timers.forEach((t) => clearTimeout(t))
+      // Saiu da tela gravando: desliga o microfone sem enviar
+      cancelarGravacaoRef.current = true
+      const rec = recorderRef.current
+      if (rec && rec.state !== 'inactive') rec.stop()
+      rec?.stream.getTracks().forEach((t) => t.stop())
+      audios.forEach((u) => URL.revokeObjectURL(u))
+    }
+  }, [])
+
+  // Guarda o comando no estado e na cópia
+  const definirComando = useCallback((cmd: Comando | null) => {
+    comandoRef.current = cmd
+    setComando(cmd)
+  }, [])
+
+  // Se o resultado desse comando já chegou, usa o status final em vez de ENVIADO
+  const resolverComando = useCallback((cmd: Comando): Comando => {
+    const final = finalizadosRef.current.get(cmd.comando_id)
+    return cmd.status === 'ENVIADO' && final ? { ...cmd, status: final } : cmd
   }, [])
 
   // Rola para a última mensagem
@@ -259,8 +312,9 @@ function ArgusConteudo() {
     if (novas.length) setRevelando((n) => n + novas.length)
     // Comando enviado: trava a conversa já, sem esperar as mensagens aparecerem
     if (r.comando) {
-      setComando(r.comando)
-      setEsperandoDesde(r.comando.status === 'ENVIADO' ? Date.now() : null)
+      const cmd = resolverComando(r.comando)
+      definirComando(cmd)
+      setEsperandoDesde(cmd.status === 'ENVIADO' ? Date.now() : null)
     }
     novas.forEach((m, idx) => {
       const t = window.setTimeout(() => {
@@ -272,11 +326,13 @@ function ArgusConteudo() {
       timersRef.current.push(t)
     })
     const tFim = window.setTimeout(() => {
+      // O resultado desse comando já chegou: os botões certos são os do resultado
+      if (r.comando && finalizadosRef.current.has(r.comando.comando_id)) return
       setOpcoes(r.opcoes ?? [])
       setAguardando(r.aguardando ?? null)
     }, novas.length ? 250 + (novas.length - 1) * INTERVALO_REVELAR_MS + 200 : 0)
     timersRef.current.push(tFim)
-  }, [])
+  }, [definirComando, resolverComando])
 
   // Busca o histórico: mensagens novas (webhook), resultado do comando e se a sessão acabou
   const atualizarHistorico = useCallback(
@@ -285,6 +341,8 @@ function ArgusConteudo() {
         const res = await fetch(`/api/argus/historico?sessao_id=${encodeURIComponent(id)}`, { cache: 'no-store' })
         if (!res.ok) return
         const h = await res.json()
+        // Resposta de uma sessão que a tela já não mostra (trocou de sessão): ignora
+        if (sessaoIdRef.current !== id) return
         setExpiraEm(Number(h.expira_em ?? 0))
         if (h.placa) setPlacaSessao(h.placa)
 
@@ -302,13 +360,29 @@ function ArgusConteudo() {
           return novas.length ? [...atual, ...novas] : atual
         })
 
-        // Resultado novo do webhook: atualiza botões e status do comando
-        const ur = h.ultimo_resultado ? JSON.stringify(h.ultimo_resultado) : ''
-        if (ur && ur !== ultimoResultadoRef.current) {
-          ultimoResultadoRef.current = ur
-          const r = h.ultimo_resultado as RespostaArgus
-          setComando((c) => (!c || !r.comando || r.comando.comando_id === c.comando_id || primeiraCarga ? r.comando ?? c : c))
-          if (r.opcoes) setOpcoes(r.opcoes)
+        // Último resultado gravado (resposta do Argus ou resultado do webhook)
+        const r = (h.ultimo_resultado ?? null) as RespostaArgus | null
+        if (r) {
+          // Comando terminou: guarda o status final (vale mesmo se a tela ainda não conhece o comando)
+          if (r.comando && r.comando.status !== 'ENVIADO') {
+            finalizadosRef.current.set(r.comando.comando_id, r.comando.status)
+          }
+          const atual = comandoRef.current
+          if (atual) {
+            const resolvido = resolverComando(atual)
+            if (resolvido !== atual) definirComando(resolvido)
+          } else if (primeiraCarga && r.comando) {
+            // Retomou a sessão: mostra o estado do último comando (sem travar)
+            definirComando(resolverComando(r.comando))
+          }
+
+          // Botões: só de um resultado novo, e nunca de um comando antigo
+          const ur = JSON.stringify(r)
+          if (ur !== ultimoResultadoRef.current) {
+            ultimoResultadoRef.current = ur
+            const doComandoAtual = !r.comando || !atual || r.comando.comando_id === atual.comando_id
+            if (r.opcoes && (doComandoAtual || primeiraCarga)) setOpcoes(r.opcoes)
+          }
         }
 
         if (h.encerrada) setEncerrada({ motivo: String(h.motivo || 'INATIVIDADE') })
@@ -316,7 +390,7 @@ function ArgusConteudo() {
         // tenta de novo no próximo ciclo
       }
     },
-    [],
+    [definirComando, resolverComando],
   )
 
   // Consulta periódica enquanto a sessão está aberta
@@ -334,23 +408,17 @@ function ArgusConteudo() {
   }, [agora, expiraEm, sessaoId, encerrada, atualizarHistorico])
 
   // Última sessão do operador: busca ao abrir a tela e sempre que a conversa acaba
+  // (não busca no meio de uma abertura, para não pisar no valor que a tela acabou de definir)
   useEffect(() => {
-    if (sessaoId && !encerrada) return
+    if ((sessaoId && !encerrada) || abrindo || voltando) return
     let cancelado = false
-    fetch('/api/argus/sessao', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acao: 'ultima' }),
+    buscarUltimaSessao().then((u) => {
+      if (!cancelado && u !== undefined) setUltima(u)
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelado && data) setUltima(data.ultima ?? null)
-      })
-      .catch(() => {})
     return () => {
       cancelado = true
     }
-  }, [sessaoId, encerrada])
+  }, [sessaoId, encerrada, abrindo, voltando])
 
   function limparConversa() {
     timersRef.current.forEach((t) => clearTimeout(t))
@@ -358,17 +426,26 @@ function ArgusConteudo() {
     setRevelando(0)
     setItens([])
     setOpcoes([])
-    setComando(null)
+    definirComando(null)
     setEsperandoDesde(null)
     setAguardando(null)
     setAviso(null)
     setEncerrada(null)
     setExpiraEm(0)
     ultimoResultadoRef.current = ''
+    finalizadosRef.current.clear()
+    audioUrlsRef.current.forEach((u) => URL.revokeObjectURL(u))
+    audioUrlsRef.current.length = 0
   }
 
-  async function iniciar() {
-    const p = normalizarPlaca(placa)
+  // Troca a sessão mostrada (estado + cópia usada para ignorar respostas atrasadas)
+  function trocarSessao(id: string | null) {
+    sessaoIdRef.current = id
+    setSessaoId(id)
+  }
+
+  async function iniciar(placaEscolhida?: string) {
+    const p = normalizarPlaca(placaEscolhida ?? placa)
     if (p.length !== 7) {
       setErroAbrir('Digite a placa completa (7 caracteres).')
       return
@@ -379,6 +456,8 @@ function ArgusConteudo() {
     }
     setAbrindo(true)
     setErroAbrir(null)
+    pararGravacao(true)
+    trocarSessao(null)
     limparConversa()
     try {
       const res = await fetchComAviso(
@@ -395,7 +474,7 @@ function ArgusConteudo() {
         setErroAbrir(data?.erro ?? 'Não foi possível iniciar a conversa.')
         return
       }
-      setSessaoId(data.sessao_id)
+      trocarSessao(data.sessao_id)
       setPlacaSessao(p)
       setExpiraEm(daquiADezMinutos())
       if (data.retomada) {
@@ -411,42 +490,78 @@ function ArgusConteudo() {
     }
   }
 
-  // Reabre a última sessão (mesmo sessao_id) e carrega as mensagens dela
-  async function reabrir() {
-    if (!ultima || reabrindo) return
-    setReabrindo(true)
-    setErroAbrir(null)
-    setAviso(null)
+  // Botão da última sessão. Ainda aberta: volta para ela. Encerrada: só visualizar.
+  async function verUltima() {
+    if (!ultima || voltando || abrindo || enviando || encerrando) return
+    let alvo = ultima
+    if (alvo.aberta) {
+      // Confere de novo: pode ter fechado por inatividade desde que a tela buscou
+      const u = await buscarUltimaSessao()
+      if (u && u.sessao_id === alvo.sessao_id) {
+        alvo = u
+        setUltima(u)
+      }
+    }
+    if (alvo.aberta) {
+      if (aberta && !window.confirm(`Encerrar a conversa da placa ${placaSessao} e voltar para a placa ${alvo.placa}?`)) return
+      novaSessaoComPlaca(alvo.placa)
+      return
+    }
+    const id = alvo.sessao_id
+    vendoIdRef.current = id
+    setVendo(alvo)
+    setVendoMsgs(null)
+    setVendoResumo('')
+    setVendoErro(null)
     try {
-      const res = await fetchComAviso(
-        '/api/argus/sessao',
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'reabrir', sessao_id: ultima.sessao_id }) },
-        setLento,
-      )
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data?.sessao_id) {
-        const msg = data?.erro ?? 'Não foi possível reabrir a sessão.'
-        if (sessaoId) setAviso(msg)
-        else setErroAbrir(msg)
+      const res = await fetch(`/api/argus/historico?sessao_id=${encodeURIComponent(id)}`, { cache: 'no-store' })
+      const h = await res.json().catch(() => ({}))
+      if (vendoIdRef.current !== id) return // abriu outra enquanto carregava
+      if (!res.ok) {
+        setVendoErro(h?.erro ?? 'Não foi possível carregar a sessão.')
         return
       }
-      pararGravacao(true)
-      limparConversa()
-      setSessaoId(data.sessao_id)
-      setPlacaSessao(ultima.placa)
-      setExpiraEm(daquiADezMinutos())
-      setUltima(null)
-      await atualizarHistorico(data.sessao_id, true)
+      setVendoMsgs((h.mensagens ?? []).filter((m: MensagemHist) => m.texto))
+      setVendoResumo(String(h.resumo ?? ''))
     } catch {
-      if (sessaoId) setAviso(MSG_LENTO)
-      else setErroAbrir(MSG_LENTO)
+      if (vendoIdRef.current === id) setVendoErro(MSG_LENTO)
+    }
+  }
+
+  // Volta para a sessão ainda aberta do operador (o servidor devolve a aberta da placa).
+  // No meio de outra conversa, encerra a atual antes.
+  async function novaSessaoComPlaca(placaNova: string) {
+    if (voltando || abrindo) return
+    // Valida antes de encerrar a conversa atual (o iniciar valida de novo)
+    if (normalizarPlaca(placaNova).length !== 7 || !operador.current.nome) {
+      setAviso('Não foi possível identificar o operador. Saia e entre de novo.')
+      return
+    }
+    setVoltando(true)
+    setAviso(null)
+    const atual = aberta && sessaoId ? { sessao_id: sessaoId, placa: placaSessao } : null
+    try {
+      if (atual) {
+        const erro = await encerrarNoServidor(atual.sessao_id)
+        if (erro) {
+          setAviso(erro)
+          return
+        }
+        // A conversa que estava aberta vira a "última sessão"
+        setUltima({ ...atual, aberta: false, motivo: 'MANUAL', encerrada_em: agoraMs() })
+      }
+      setPlaca(placaNova)
+      await iniciar(placaNova)
+    } catch {
+      setAviso(MSG_LENTO)
     } finally {
-      setReabrindo(false)
+      setVoltando(false)
     }
   }
 
   async function enviar(item: Item) {
     if (!sessaoId || !item.reenvio) return
+    const idEnvio = sessaoId
     setEnviando(true)
     setAviso(null)
     // Nova mensagem depois dos 2 min: some o aviso de resultado atrasado
@@ -464,6 +579,8 @@ function ArgusConteudo() {
         setLento,
       )
       const data = await res.json().catch(() => ({}))
+      // A tela já trocou de sessão enquanto esperava o Argus: não mistura
+      if (sessaoIdRef.current !== idEnvio) return
 
       if (res.status === 410 || data?.encerrada) {
         setItens((atual) => atual.map((i) => (i.key === item.key ? { ...i, estado: 'falhou' } : i)))
@@ -485,6 +602,7 @@ function ArgusConteudo() {
       aplicarResposta(r)
       setExpiraEm(daquiADezMinutos())
     } catch {
+      if (sessaoIdRef.current !== idEnvio) return
       setItens((atual) => atual.map((i) => (i.key === item.key ? { ...i, estado: 'falhou' } : i)))
       setAviso(MSG_LENTO)
     } finally {
@@ -535,12 +653,14 @@ function ArgusConteudo() {
           return
         }
         const base64 = await blobParaBase64(blob)
+        const audioUrl = URL.createObjectURL(blob)
+        audioUrlsRef.current.push(audioUrl)
         adicionarEEnviar({
           key: novoMessageId(),
           origem: 'OPERADOR',
           texto: '[áudio]',
           horario: agoraMs(),
-          audioUrl: URL.createObjectURL(blob),
+          audioUrl,
           reenvio: { tipo: 'audio', audio: { mime, base64 } },
         })
       }
@@ -570,15 +690,28 @@ function ArgusConteudo() {
     return () => clearInterval(t)
   }, [gravando])
 
+  // Encerra a sessão no servidor. Devolve null se deu certo, ou a mensagem de erro.
+  async function encerrarNoServidor(id: string): Promise<string | null> {
+    const res = await fetchComAviso(
+      '/api/argus/sessao',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'encerrar', sessao_id: id }) },
+      setLento,
+    )
+    const data = await res.json().catch(() => ({}))
+    // Só conta como encerrada se o servidor confirmou
+    if (!res.ok || data.status !== 'ENCERRADA') return data.erro || 'Não consegui encerrar a sessão. Tente de novo.'
+    return null
+  }
+
   async function encerrar() {
     if (!sessaoId) return
     setEncerrando(true)
     try {
-      await fetchComAviso(
-        '/api/argus/sessao',
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'encerrar', sessao_id: sessaoId }) },
-        setLento,
-      )
+      const erro = await encerrarNoServidor(sessaoId)
+      if (erro) {
+        setAviso(erro)
+        return
+      }
       setEncerrada({ motivo: 'MANUAL' })
     } catch {
       setAviso(MSG_LENTO)
@@ -589,7 +722,7 @@ function ArgusConteudo() {
 
   function novaConversa() {
     pararGravacao(true)
-    setSessaoId(null)
+    trocarSessao(null)
     limparConversa()
   }
 
@@ -611,45 +744,98 @@ function ArgusConteudo() {
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`
   }
 
+  // Última sessão do operador: placa, horário, motivo e botão para ver (encerrada, só leitura) ou voltar (ainda aberta).
+  // Aparece também durante a conversa.
+  const chipUltima =
+    ultima && ultima.sessao_id !== sessaoId ? (
+      <div className="flex items-center gap-2 sm:gap-3 rounded-xl border border-[#E2E4F0] bg-[#F8F9FD] pl-2 sm:pl-3 pr-1 py-1 animate-in fade-in slide-in-from-top-2 duration-300">
+        <div className="hidden md:block text-right leading-tight">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Última sessão</p>
+          <p className="text-xs font-medium text-[#1B2043]">
+            {ultima.aberta ? 'Em andamento' : `${textoMotivo(ultima.motivo)} · ${fmtQuando(ultima.encerrada_em)}`}
+          </p>
+        </div>
+        <PlacaVisual placa={ultima.placa} />
+        <button
+          onClick={verUltima}
+          disabled={voltando || abrindo || enviando || encerrando}
+          title={ultima.aberta ? 'Voltar para a sessão' : 'Ver as mensagens da sessão (só leitura)'}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-[#3B82F6] hover:bg-[#2563EB] active:scale-95 disabled:opacity-50 transition-all"
+        >
+          {voltando ? <Loader2 className="w-4 h-4 animate-spin" /> : ultima.aberta ? <RotateCcw className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          <span className="hidden sm:inline">{ultima.aberta ? 'Voltar' : 'Ver'}</span>
+        </button>
+      </div>
+    ) : undefined
+
   return (
     <div className="flex flex-col h-[calc(100dvh-8rem)] lg:h-dvh">
       <style>{CSS_ARGUS}</style>
+      {/* Última sessão encerrada: só leitura */}
+      <Dialog open={!!vendo} onOpenChange={(o) => !o && setVendo(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              Última sessão {vendo && <PlacaVisual placa={vendo.placa} />}
+            </DialogTitle>
+            {vendo && (
+              <DialogDescription className="text-xs">
+                {textoMotivo(vendo.motivo)} · {fmtQuando(vendo.encerrada_em)} · só leitura
+              </DialogDescription>
+            )}
+          </DialogHeader>
+          <div className="max-h-[60dvh] overflow-y-auto space-y-2 rounded-xl bg-[#F5F7FF] p-3">
+            {vendoErro ? (
+              <p className="text-sm text-red-600">{vendoErro}</p>
+            ) : vendoMsgs === null ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin" /> Carregando…
+              </p>
+            ) : vendoMsgs.length ? (
+              vendoMsgs.map((m) => (
+                <div key={m.message_id} className={`flex ${m.origem === 'OPERADOR' ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${
+                      m.origem === 'OPERADOR' ? 'bg-[#3B82F6] text-white' : 'bg-white border border-[#E2E4F0] text-[#1B2043]'
+                    }`}
+                  >
+                    <TextoComLinks texto={m.texto} />
+                    <p className={`mt-1 text-[10px] ${m.origem === 'OPERADOR' ? 'text-white/70' : 'text-muted-foreground'}`}>
+                      {fmtHora(m.horario)}
+                    </p>
+                  </div>
+                </div>
+              ))
+            ) : vendoResumo ? (
+              <pre className="whitespace-pre-wrap font-sans text-xs text-[#1B2043]">{vendoResumo}</pre>
+            ) : (
+              <p className="text-sm text-muted-foreground">Sem mensagens guardadas.</p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
       <PageHeader
         title="Argus"
         description={sessaoId ? `Conversa sobre a placa ${placaSessao}` : 'Converse com o Argus sobre uma placa'}
         icon={<Bot className="w-5 h-5 text-white" />}
         actions={
           aberta ? (
-            <button
-              onClick={encerrar}
-              disabled={encerrando}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-red-600 text-white hover:bg-red-700 active:scale-95 disabled:opacity-50 transition-all"
-            >
-              {encerrando ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
-              <span className="hidden sm:inline">Encerrar sessão</span>
-              <span className="sm:hidden">Encerrar</span>
-            </button>
-          ) : ultima ? (
-            // Última sessão do operador: placa, horário, motivo e botão para voltar a ela
-            <div className="flex items-center gap-2 sm:gap-3 rounded-xl border border-[#E2E4F0] bg-[#F8F9FD] pl-2 sm:pl-3 pr-1 py-1 animate-in fade-in slide-in-from-top-2 duration-300">
-              <div className="hidden md:block text-right leading-tight">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Última sessão</p>
-                <p className="text-xs font-medium text-[#1B2043]">
-                  {ultima.aberta ? 'Em andamento' : `${textoMotivo(ultima.motivo)} · ${fmtQuando(ultima.encerrada_em)}`}
-                </p>
-              </div>
-              <PlacaVisual placa={ultima.placa} />
+            <>
+              {/* No celular não cabe junto com o Encerrar: a última sessão some durante a conversa */}
+              {chipUltima && <div className="hidden sm:flex">{chipUltima}</div>}
               <button
-                onClick={reabrir}
-                disabled={reabrindo}
-                title={ultima.aberta ? 'Voltar para a sessão' : `Reabrir — ${textoMotivo(ultima.motivo)} ${fmtQuando(ultima.encerrada_em)}`}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-[#3B82F6] hover:bg-[#2563EB] active:scale-95 disabled:opacity-50 transition-all"
+                onClick={encerrar}
+                disabled={encerrando}
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-red-600 text-white hover:bg-red-700 active:scale-95 disabled:opacity-50 transition-all"
               >
-                {reabrindo ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                <span className="hidden sm:inline">{ultima.aberta ? 'Voltar' : 'Reabrir'}</span>
+                {encerrando ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
+                <span className="hidden sm:inline">Encerrar sessão</span>
+                <span className="sm:hidden">Encerrar</span>
               </button>
-            </div>
-          ) : undefined
+            </>
+          ) : (
+            chipUltima
+          )
         }
       />
 
@@ -687,7 +873,7 @@ function ArgusConteudo() {
             </label>
 
             <button
-              onClick={iniciar}
+              onClick={() => iniciar()}
               disabled={abrindo || placa.length !== 7}
               className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl font-semibold text-white bg-linear-to-r from-[#3B82F6] to-[#2563EB] shadow-[0_6px_18px_rgba(59,130,246,0.35)] hover:shadow-[0_8px_24px_rgba(59,130,246,0.45)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 transition-all"
             >

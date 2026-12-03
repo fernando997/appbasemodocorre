@@ -9,7 +9,7 @@ import { chamarBubbleArgus, type ArgusResposta } from '@/lib/argus'
 // 200 {
 //   status: 'ABERTA' | 'ENCERRADA', encerrada, motivo,
 //   placa, ultima_interacao (ms), expira_em (ms),
-//   ultimo_resultado (o último JSON do webhook, já lido) | null,
+//   ultimo_resultado (última resposta do Argus ou do webhook, já lida) | null,
 //   mensagens: [{ message_id, origem, tipo, texto, horario }],
 //   resumo (só quando encerrada)
 // }
