@@ -12,6 +12,8 @@ import {
 // Espera o Argus (até 30 s) + gravações no Bubble: precisa de mais que o padrão da Vercel
 export const maxDuration = 60
 
+const DEZ_MINUTOS_MS = 10 * 60 * 1000
+
 // POST /api/argus/sessao — abre ou encerra a sessão de conversa com o Argus.
 //
 // Abrir:    { acao: 'abrir', placa, nome, unidade }
@@ -23,6 +25,14 @@ export const maxDuration = 60
 //
 // Encerrar: { acao: 'encerrar', sessao_id }
 //   200 { status }  (ENCERRADA; ABERTA = não é o dono da sessão)
+//
+// Última:   { acao: 'ultima' }  — última sessão do operador logado
+//   200 { ultima: { sessao_id, placa, aberta, motivo, encerrada_em (ms) } | null }
+//
+// Reabrir:  { acao: 'reabrir', sessao_id }  — volta a sessão para ABERTA (mesmo sessao_id)
+//   200 { sessao_id }
+//   409 { erro: 'EXISTE UMA SESSÃO EM ANDAMENTO PARA O USUÁRIO ...' }  placa com outra sessão aberta
+//   404 sessão não existe ou é de outro operador
 //
 // O operador (id) vem do cookie de sessão assinado — nunca do navegador.
 // Nome e unidade vêm da tela (só para exibir).
@@ -87,6 +97,40 @@ export async function POST(req: NextRequest) {
       if (!sessaoId) return NextResponse.json({ erro: 'sessao_id obrigatório' }, { status: 400 })
       const resp = await chamarBubbleArgus('NOVO-argus-encerrar', { sessao_id: sessaoId, operador_id: operadorId })
       return NextResponse.json({ status: String(resp.status ?? '') })
+    }
+
+    if (acao === 'ultima') {
+      const resp = await chamarBubbleArgus('NOVO-argus-ultima', { operador_id: operadorId })
+      const s = (resp.sessao ?? {}) as Record<string, unknown>
+      if (!s.sessao_id) return NextResponse.json({ ultima: null })
+      const ultima = Number(s.ultima_interacao ?? 0)
+      // Aberta = ABERTA e dentro dos 10 min (vencida pelo relógio conta como encerrada)
+      const aberta = s.status === 'ABERTA' && !!ultima && Date.now() <= ultima + DEZ_MINUTOS_MS
+      return NextResponse.json({
+        ultima: {
+          sessao_id: String(s.sessao_id),
+          placa: String(s.placa ?? ''),
+          aberta,
+          motivo: aberta ? '' : String(s.motivo || 'INATIVIDADE'),
+          // Vencida pelo relógio e o Bubble ainda não fechou: usa o fim da janela de 10 min
+          encerrada_em: aberta ? 0 : Number(s.status === 'ABERTA' ? ultima + DEZ_MINUTOS_MS : s.encerrada_em ?? 0),
+        },
+      })
+    }
+
+    if (acao === 'reabrir') {
+      const sessaoId = String(body?.sessao_id ?? '').trim()
+      if (!sessaoId) return NextResponse.json({ erro: 'sessao_id obrigatório' }, { status: 400 })
+      const resp = await chamarBubbleArgus('NOVO-argus-reabrir', { sessao_id: sessaoId, operador_id: operadorId })
+      if (resp.ok === 'sim' && resp.sessao_id) return NextResponse.json({ sessao_id: String(resp.sessao_id) })
+      if (resp.erro === 'sessao') {
+        return NextResponse.json({ erro: 'Sessão não encontrada ou de outro operador' }, { status: 404 })
+      }
+      const dono = String(resp.nome ?? '').trim().toUpperCase() || 'OUTRO USUÁRIO'
+      return NextResponse.json(
+        { erro: `EXISTE UMA SESSÃO EM ANDAMENTO PARA O USUÁRIO ${dono}. Aguarde ele encerrar ou peça para ele encerrar` },
+        { status: 409 },
+      )
     }
 
     return NextResponse.json({ erro: 'acao inválida' }, { status: 400 })

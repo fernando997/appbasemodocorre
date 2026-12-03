@@ -36,6 +36,9 @@ type Item = {
 
 type MensagemHist = { message_id: string; origem: string; tipo: string; texto: string; horario: number }
 
+// Última sessão do operador (mostrada no header quando não há conversa aberta)
+type UltimaSessao = { sessao_id: string; placa: string; aberta: boolean; motivo: string; encerrada_em: number }
+
 const LIMITE_TEXTO = 1000
 const LIMITE_AUDIO_S = 120
 const LIMITE_AUDIO_BYTES = 3 * 1024 * 1024
@@ -45,6 +48,9 @@ const POLL_NORMAL_MS = 10000
 
 const INTERVALO_REVELAR_MS = 700 // várias mensagens do Argus aparecem uma de cada vez
 const ALERTA_INATIVIDADE_MS = 2 * 60 * 1000 // contador fica laranja nos últimos 2 min
+// Comando enviado (status ENVIADO): a conversa fica travada até o resultado
+// chegar ou até passar esse tempo
+const LIMITE_ESPERA_RESULTADO_MS = 2 * 60 * 1000
 
 const MSG_LENTO = 'O servidor está um pouco lento, tenha paciência com as mensagens.'
 
@@ -168,6 +174,21 @@ function Digitando() {
   )
 }
 
+// Hoje: só a hora; outro dia: dd/mm HH:MM
+function fmtQuando(ms: number) {
+  if (!ms) return ''
+  const d = new Date(ms)
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === new Date().toDateString()) return hora
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora}`
+}
+
+function textoMotivo(motivo: string) {
+  if (motivo === 'MANUAL') return 'Encerrada pelo operador'
+  if (motivo === 'INATIVIDADE') return 'Encerrada por inatividade'
+  return 'Encerrada'
+}
+
 function fmtTempo(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -180,10 +201,14 @@ function ArgusConteudo() {
   const [placaSessao, setPlacaSessao] = useState('')
   const [abrindo, setAbrindo] = useState(false)
   const [erroAbrir, setErroAbrir] = useState<string | null>(null)
+  const [ultima, setUltima] = useState<UltimaSessao | null>(null)
+  const [reabrindo, setReabrindo] = useState(false)
 
   const [itens, setItens] = useState<Item[]>([])
   const [opcoes, setOpcoes] = useState<Opcao[]>([])
   const [comando, setComando] = useState<Comando | null>(null)
+  // Quando o comando atual foi enviado (ms) — conta os 2 min da trava
+  const [esperandoDesde, setEsperandoDesde] = useState<number | null>(null)
   const [aguardando, setAguardando] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null) // Argus indisponível etc.
   const [lento, setLento] = useState(false)
@@ -232,6 +257,11 @@ function ArgusConteudo() {
   const aplicarResposta = useCallback((r: RespostaArgus) => {
     const novas = r.mensagens ?? []
     if (novas.length) setRevelando((n) => n + novas.length)
+    // Comando enviado: trava a conversa já, sem esperar as mensagens aparecerem
+    if (r.comando) {
+      setComando(r.comando)
+      setEsperandoDesde(r.comando.status === 'ENVIADO' ? Date.now() : null)
+    }
     novas.forEach((m, idx) => {
       const t = window.setTimeout(() => {
         setItens((atual) =>
@@ -244,7 +274,6 @@ function ArgusConteudo() {
     const tFim = window.setTimeout(() => {
       setOpcoes(r.opcoes ?? [])
       setAguardando(r.aguardando ?? null)
-      if (r.comando) setComando(r.comando)
     }, novas.length ? 250 + (novas.length - 1) * INTERVALO_REVELAR_MS + 200 : 0)
     timersRef.current.push(tFim)
   }, [])
@@ -304,6 +333,25 @@ function ArgusConteudo() {
     if (sessaoId && !encerrada && expiraEm && agora > expiraEm + 2000) atualizarHistorico(sessaoId)
   }, [agora, expiraEm, sessaoId, encerrada, atualizarHistorico])
 
+  // Última sessão do operador: busca ao abrir a tela e sempre que a conversa acaba
+  useEffect(() => {
+    if (sessaoId && !encerrada) return
+    let cancelado = false
+    fetch('/api/argus/sessao', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'ultima' }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelado && data) setUltima(data.ultima ?? null)
+      })
+      .catch(() => {})
+    return () => {
+      cancelado = true
+    }
+  }, [sessaoId, encerrada])
+
   function limparConversa() {
     timersRef.current.forEach((t) => clearTimeout(t))
     timersRef.current = []
@@ -311,6 +359,7 @@ function ArgusConteudo() {
     setItens([])
     setOpcoes([])
     setComando(null)
+    setEsperandoDesde(null)
     setAguardando(null)
     setAviso(null)
     setEncerrada(null)
@@ -362,10 +411,47 @@ function ArgusConteudo() {
     }
   }
 
+  // Reabre a última sessão (mesmo sessao_id) e carrega as mensagens dela
+  async function reabrir() {
+    if (!ultima || reabrindo) return
+    setReabrindo(true)
+    setErroAbrir(null)
+    setAviso(null)
+    try {
+      const res = await fetchComAviso(
+        '/api/argus/sessao',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'reabrir', sessao_id: ultima.sessao_id }) },
+        setLento,
+      )
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data?.sessao_id) {
+        const msg = data?.erro ?? 'Não foi possível reabrir a sessão.'
+        if (sessaoId) setAviso(msg)
+        else setErroAbrir(msg)
+        return
+      }
+      pararGravacao(true)
+      limparConversa()
+      setSessaoId(data.sessao_id)
+      setPlacaSessao(ultima.placa)
+      setExpiraEm(daquiADezMinutos())
+      setUltima(null)
+      await atualizarHistorico(data.sessao_id, true)
+    } catch {
+      if (sessaoId) setAviso(MSG_LENTO)
+      else setErroAbrir(MSG_LENTO)
+    } finally {
+      setReabrindo(false)
+    }
+  }
+
   async function enviar(item: Item) {
     if (!sessaoId || !item.reenvio) return
     setEnviando(true)
     setAviso(null)
+    // Nova mensagem depois dos 2 min: some o aviso de resultado atrasado
+    // (o comando continua guardado: se o resultado chegar, ainda aparece)
+    setEsperandoDesde(null)
     setItens((atual) => atual.map((i) => (i.key === item.key ? { ...i, estado: 'enviando' } : i)))
     try {
       const res = await fetchComAviso(
@@ -413,7 +499,7 @@ function ArgusConteudo() {
 
   function enviarTexto() {
     const t = texto.trim()
-    if (!t || enviando) return
+    if (!t || bloqueado) return
     setTexto('')
     requestAnimationFrame(() => {
       if (textareaRef.current) textareaRef.current.style.height = 'auto'
@@ -422,7 +508,7 @@ function ArgusConteudo() {
   }
 
   function clicarOpcao(o: Opcao) {
-    if (enviando) return
+    if (bloqueado) return
     adicionarEEnviar({ key: novoMessageId(), origem: 'OPERADOR', texto: o.rotulo, horario: agoraMs(), reenvio: { tipo: 'opcao', opcao: o.id, rotulo: o.rotulo } })
   }
 
@@ -509,7 +595,12 @@ function ArgusConteudo() {
 
   const aberta = !!sessaoId && !encerrada
   const restante = expiraEm ? expiraEm - agora : 0
-  const aguardandoResultado = comando?.status === 'ENVIADO'
+  // Comando ENVIADO há menos de 2 min: conversa travada até o resultado chegar
+  const fimEspera = comando?.status === 'ENVIADO' && esperandoDesde ? esperandoDesde + LIMITE_ESPERA_RESULTADO_MS : 0
+  const aguardandoResultado = aberta && fimEspera > 0 && agora < fimEspera
+  // Passou dos 2 min sem resultado: destrava e avisa
+  const resultadoAtrasado = aberta && fimEspera > 0 && agora >= fimEspera
+  const bloqueado = enviando || aguardandoResultado
   const digitando = aberta && (enviando || revelando > 0)
   const quaseExpirando = restante > 0 && restante <= ALERTA_INATIVIDADE_MS
 
@@ -538,6 +629,26 @@ function ArgusConteudo() {
               <span className="hidden sm:inline">Encerrar sessão</span>
               <span className="sm:hidden">Encerrar</span>
             </button>
+          ) : ultima ? (
+            // Última sessão do operador: placa, horário, motivo e botão para voltar a ela
+            <div className="flex items-center gap-2 sm:gap-3 rounded-xl border border-[#E2E4F0] bg-[#F8F9FD] pl-2 sm:pl-3 pr-1 py-1 animate-in fade-in slide-in-from-top-2 duration-300">
+              <div className="hidden md:block text-right leading-tight">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Última sessão</p>
+                <p className="text-xs font-medium text-[#1B2043]">
+                  {ultima.aberta ? 'Em andamento' : `${textoMotivo(ultima.motivo)} · ${fmtQuando(ultima.encerrada_em)}`}
+                </p>
+              </div>
+              <PlacaVisual placa={ultima.placa} />
+              <button
+                onClick={reabrir}
+                disabled={reabrindo}
+                title={ultima.aberta ? 'Voltar para a sessão' : `Reabrir — ${textoMotivo(ultima.motivo)} ${fmtQuando(ultima.encerrada_em)}`}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-[#3B82F6] hover:bg-[#2563EB] active:scale-95 disabled:opacity-50 transition-all"
+              >
+                {reabrindo ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                <span className="hidden sm:inline">{ultima.aberta ? 'Voltar' : 'Reabrir'}</span>
+              </button>
+            </div>
           ) : undefined
         }
       />
@@ -662,7 +773,7 @@ function ArgusConteudo() {
                     {i.estado === 'falhou' && aberta && (
                       <button
                         onClick={() => enviar(i)}
-                        disabled={enviando}
+                        disabled={bloqueado}
                         className="mt-1 flex items-center gap-1 text-[11px] font-semibold underline hover:no-underline"
                       >
                         <RotateCcw className="w-3 h-3" /> não enviada — tentar de novo
@@ -675,13 +786,20 @@ function ArgusConteudo() {
 
             {digitando && <Digitando />}
 
-            {aguardandoResultado && !encerrada && (
+            {aguardandoResultado && revelando === 0 && (
               <div className="flex items-center gap-2 ml-10 text-sm text-[#1B2043] bg-white border border-[#C7D2FE] rounded-full pl-2 pr-4 py-1.5 w-fit shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <span className="relative flex w-6 h-6 items-center justify-center">
                   <span className="absolute w-6 h-6 rounded-full bg-[#3B82F6]/25 animate-ping" />
                   <Loader2 className="relative w-4 h-4 animate-spin text-[#3B82F6]" />
                 </span>
                 Aguardando resultado…
+                <span className="tabular-nums text-muted-foreground">{fmtTempo(fimEspera - agora)}</span>
+              </div>
+            )}
+            {resultadoAtrasado && (
+              <div className="flex items-start gap-2 ml-10 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2 w-fit max-w-full animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>O resultado não chegou em 2 minutos. Você já pode continuar; se ele chegar, aparece aqui.</span>
               </div>
             )}
             {lento && (
@@ -726,7 +844,7 @@ function ArgusConteudo() {
                     <button
                       key={o.id}
                       onClick={() => clicarOpcao(o)}
-                      disabled={enviando}
+                      disabled={bloqueado}
                       style={{ animationDelay: `${idx * 70}ms` }}
                       className={`px-4 py-2 rounded-full text-sm font-medium border shadow-sm animate-in fade-in zoom-in-90 slide-in-from-bottom-2 fill-mode-both duration-300 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-95 transition-all disabled:opacity-50 disabled:hover:translate-y-0 ${
                         aguardando
@@ -795,12 +913,13 @@ function ArgusConteudo() {
                       }
                     }}
                     rows={1}
-                    placeholder="Escreva para o Argus…"
-                    className="flex-1 resize-none max-h-32 px-4 py-2.5 rounded-2xl border border-[#D5D8EA] bg-[#F8F9FD] text-sm focus:outline-none focus:bg-white focus:border-[#3B82F6] focus:ring-4 focus:ring-[#3B82F6]/15 transition-all"
+                    disabled={aguardandoResultado}
+                    placeholder={aguardandoResultado ? 'Aguardando o resultado do comando…' : 'Escreva para o Argus…'}
+                    className="flex-1 resize-none max-h-32 px-4 py-2.5 rounded-2xl border border-[#D5D8EA] bg-[#F8F9FD] text-sm focus:outline-none focus:bg-white focus:border-[#3B82F6] focus:ring-4 focus:ring-[#3B82F6]/15 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
                   />
                   <button
                     onClick={comecarGravacao}
-                    disabled={enviando}
+                    disabled={bloqueado}
                     title="Gravar áudio"
                     className="p-2.5 rounded-2xl border border-[#D5D8EA] text-[#1B2043] bg-white hover:bg-[#F5F7FF] hover:border-[#3B82F6] hover:text-[#3B82F6] active:scale-90 disabled:opacity-50 transition-all"
                   >
@@ -808,10 +927,10 @@ function ArgusConteudo() {
                   </button>
                   <button
                     onClick={enviarTexto}
-                    disabled={enviando || !texto.trim()}
+                    disabled={bloqueado || !texto.trim()}
                     title="Enviar"
                     className={`p-2.5 rounded-2xl text-white transition-all active:scale-90 disabled:opacity-40 ${
-                      texto.trim() && !enviando
+                      texto.trim() && !bloqueado
                         ? 'bg-linear-to-br from-[#3B82F6] to-[#2563EB] shadow-[0_4px_14px_rgba(59,130,246,0.40)] scale-105'
                         : 'bg-[#94A3B8]'
                     }`}
