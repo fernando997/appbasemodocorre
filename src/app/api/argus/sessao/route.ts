@@ -22,6 +22,9 @@ const DEZ_MINUTOS_MS = 10 * 60 * 1000
 //       resposta = resposta do Argus ao `tipo: inicio` (saudação e botões)
 //       erro     = mensagem para a tela quando o Argus não respondeu ao inicio
 //   409 { erro: 'EXISTE UMA SESSÃO EM ANDAMENTO PARA O USUÁRIO ...' }
+//   404 { erro } placa não encontrada na frota
+//   403 { erro } trava de base: a moto está numa unidade fora do login do operador
+//                (NOVO-argus-checar-placa: Unidade da moto ∈ Unidade do User-base)
 //
 // Encerrar: { acao: 'encerrar', sessao_id }
 //   200 { status }  (ENCERRADA; ABERTA = não é o dono da sessão)
@@ -48,6 +51,23 @@ export async function POST(req: NextRequest) {
       const unidade = String(body?.unidade ?? '').trim()
       if (placa.length !== 7) return NextResponse.json({ erro: 'Placa inválida' }, { status: 400 })
       if (!nome) return NextResponse.json({ erro: 'Nome do operador não encontrado. Saia e entre de novo.' }, { status: 400 })
+
+      // Trava de base: a moto precisa estar numa unidade vinculada ao login do operador
+      const checagem = await chamarBubbleArgus('NOVO-argus-checar-placa', { placa, operador_id: operadorId })
+      if (checagem.encontrada !== true) {
+        return NextResponse.json({ erro: `A placa ${placa} não foi encontrada na frota.` }, { status: 404 })
+      }
+      if (checagem.permitida !== true) {
+        const base = String(checagem.unidade ?? '').trim()
+        return NextResponse.json(
+          {
+            erro: base
+              ? `A placa ${placa} é da base ${base}, que não está vinculada ao seu login.`
+              : `A placa ${placa} não está em nenhuma base vinculada ao seu login.`,
+          },
+          { status: 403 },
+        )
+      }
 
       const novoId = gerarSessaoId()
       const resp = await chamarBubbleArgus('NOVO-argus-abrir', {
