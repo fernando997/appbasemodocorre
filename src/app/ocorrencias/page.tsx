@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/layout/page-header'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { getUnidadesAtivas } from '@/lib/unidade-ativa'
+import { ehAdmin } from '@/lib/permissoes'
 import { tempoDesde, useTrocasBateria, type TrocaBateria, type TrocasBateriaState } from '@/components/ocorrencias/trocas-bateria'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,7 +106,7 @@ function lerUsuario(): UsuarioLogado {
       baseId: String(u?._id ?? ''),
       userId: String(u?.user ?? ''),
       nome: String(u?.Nome ?? u?.nome ?? ''),
-      admin: u?.Tipo === 'ADMIN',
+      admin: ehAdmin(String(u?.Tipo ?? '')),
     }
   } catch {
     return { baseId: '', userId: '', nome: '', admin: false }

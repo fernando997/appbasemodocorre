@@ -26,7 +26,11 @@ const ENDPOINTS_PERMITIDOS = new Set([
   'recebimento-de-motos', 'registrar-solicitacao-base', 'resumo-moto-base', 'saida-entrada',
   'status-de-movimentação', 'teste-rastreamento', 'vistoria_devolucao',
   'base-triagens-listar', 'base-triagem-iniciar', 'base-triagem-consultar', 'base-triagem-avaria-salvar', 'base-triagem-concluir', 'base-triagem-edicao-iniciada',
+  'base-config-sla-salvar',
 ])
+
+// Só o MASTER grava; o usuário vem da sessão, não do navegador
+const ENDPOINTS_MASTER = new Set(['base-config-sla-salvar'])
 
 // Proxy server-side para o Bubble — esconde o BUBBLE_PRIVATE_KEY (e a apikey)
 // do navegador. O client manda { endpoint, body, format } e essa rota monta
@@ -55,7 +59,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ erro: sessao ? 'endpoint não permitido' : 'não autenticado' }, { status: sessao ? 403 : 401 })
     }
 
-    const bodyComApikey = { apikey: BUBBLE_KEY, ...(body ?? {}) }
+    if (ENDPOINTS_MASTER.has(endpoint) && String(sessao?.tipo ?? '').toUpperCase() !== 'MASTER') {
+      return NextResponse.json({ erro: 'sem permissão' }, { status: 403 })
+    }
+
+    const bodyComApikey = {
+      apikey: BUBBLE_KEY,
+      ...(body ?? {}),
+      ...(ENDPOINTS_MASTER.has(endpoint) ? { usuario_base: sessao?.uid } : {}),
+    }
     const url = bubbleUrl(endpoint, versionTest)
     let res: Response
 

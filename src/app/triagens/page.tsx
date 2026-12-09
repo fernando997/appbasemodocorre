@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ClipboardCheck, Clock, Play, ArrowRight, Pencil, Eye, Search, RefreshCw, AlertCircle, Wrench, ListChecks, Loader2 } from 'lucide-react'
+import { ClipboardCheck, Clock, Play, ArrowRight, Pencil, Eye, RefreshCw, AlertCircle, Wrench, ListChecks, Loader2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
+import { SlaUnidade } from '@/components/triagem/sla-unidade'
+import { BuscaPlaca, normalizarPlaca } from '@/components/triagem/busca-placa'
 import { cn } from '@/lib/utils'
 import {
   type Triagem, type StatusTriagem, type InfoSla,
@@ -86,7 +88,7 @@ function BotaoAcao({ t, usuario, onIniciar }: { t: Triagem; usuario: string; onI
 
 export default function TriagensPage() {
   const router = useRouter()
-  const { lista: triagens, carregando, erro, carregado } = useTriagens()
+  const { lista: triagens, carregando, erro, carregado, config } = useTriagens()
   const [aba, setAba] = useState<Aba>('pendentes')
   const [agora, setAgora] = useState(() => Date.now())
   const [usuario, setUsuario] = useState('')
@@ -94,7 +96,7 @@ export default function TriagensPage() {
   const [iniciando, setIniciando] = useState(false)
   const [erroIniciar, setErroIniciar] = useState<string | null>(null)
 
-  // Filtros da aba Realizadas
+  // Busca por placa (as duas abas) e filtros da aba Realizadas
   const [fPlaca, setFPlaca] = useState('')
   const [fUsuario, setFUsuario] = useState('')
   const [fStatus, setFStatus] = useState('')
@@ -108,12 +110,15 @@ export default function TriagensPage() {
     return () => clearInterval(timer)
   }, [])
 
+  const pendentesTodas = useMemo(() => triagens.filter((t) => STATUS_PENDENTES.includes(t.status)), [triagens])
+
   const pendentes = useMemo(() => {
-    return triagens
-      .filter((t) => STATUS_PENDENTES.includes(t.status))
+    const placa = normalizarPlaca(fPlaca)
+    return pendentesTodas
+      .filter((t) => !placa || normalizarPlaca(t.placa).includes(placa))
       .map((t) => ({ t, sla: calcularSla(t, agora) }))
       .sort((a, b) => a.sla.restanteMs - b.sla.restanteMs) // estourados primeiro, depois menos tempo restante
-  }, [triagens, agora])
+  }, [pendentesTodas, fPlaca, agora])
 
   const realizadas = useMemo(() => triagens.filter((t) => t.concluidaEm && STATUS_REALIZADAS.includes(t.status)), [triagens])
 
@@ -123,11 +128,11 @@ export default function TriagensPage() {
   )
 
   const realizadasFiltradas = useMemo(() => {
-    const placa = fPlaca.trim().toUpperCase()
+    const placa = normalizarPlaca(fPlaca)
     const de = fDe ? new Date(`${fDe}T00:00:00`).getTime() : null
     const ate = fAte ? new Date(`${fAte}T23:59:59`).getTime() : null
     return realizadas
-      .filter((t) => !placa || t.placa.includes(placa))
+      .filter((t) => !placa || normalizarPlaca(t.placa).includes(placa))
       .filter((t) => !fUsuario || t.operador === fUsuario)
       .filter((t) => !fStatus || t.status === fStatus)
       .filter((t) => {
@@ -161,9 +166,12 @@ export default function TriagensPage() {
     <div className="min-h-full">
       <PageHeader
         title="Triagens"
-        description="Triagem de retorno das motos · prazo de 24 h"
+        description={`Triagem de retorno das motos · prazo de ${config.prazoHoras} h`}
         icon={<ClipboardCheck className="w-5 h-5 text-white" />}
         actions={
+          <>
+          {/* celular: o SLA fica no header de cima */}
+          <SlaUnidade className="hidden lg:block" />
           <button
             onClick={recarregarTriagens}
             disabled={carregando}
@@ -172,6 +180,7 @@ export default function TriagensPage() {
             <RefreshCw className={`w-4 h-4 ${carregando ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Atualizar</span>
           </button>
+          </>
         }
       />
 
@@ -182,7 +191,7 @@ export default function TriagensPage() {
 
         {/* Abas */}
         <div className="inline-flex p-1 rounded-xl bg-white border border-[#E2E4F0]">
-          {([['pendentes', 'Pendentes', pendentes.length], ['realizadas', 'Realizadas', realizadas.length]] as const).map(([valor, label, qtd]) => (
+          {([['pendentes', 'Pendentes', pendentesTodas.length], ['realizadas', 'Realizadas', realizadas.length]] as const).map(([valor, label, qtd]) => (
             <button
               key={valor}
               onClick={() => setAba(valor)}
@@ -197,6 +206,8 @@ export default function TriagensPage() {
           ))}
         </div>
 
+        <BuscaPlaca valor={fPlaca} onChange={setFPlaca} className="max-w-xl" />
+
         {aba === 'pendentes' ? (
           <>
             <p className="text-sm text-muted-foreground">
@@ -207,7 +218,9 @@ export default function TriagensPage() {
             {!carregado ? (
               <Carregando />
             ) : pendentes.length === 0 ? (
-              <Vazio texto="Nenhum retorno pendente" sub="Quando uma moto voltar de locação ela aparece aqui." />
+              fPlaca
+                ? <Vazio texto={`Nenhum retorno pendente com a placa ${fPlaca}`} sub="Confira a placa ou limpe a busca." />
+                : <Vazio texto="Nenhum retorno pendente" sub="Quando uma moto voltar de locação ela aparece aqui." />
             ) : (
               <>
                 {/* Celular: cartões */}
@@ -269,11 +282,7 @@ export default function TriagensPage() {
         ) : (
           <>
             {/* Filtros */}
-            <div className="grid gap-2 grid-cols-2 lg:grid-cols-5 rounded-2xl bg-white border border-[#E2E4F0] p-3">
-              <label className="col-span-2 lg:col-span-1 flex items-center gap-2 px-3 py-2 rounded-xl border border-[#E2E4F0] focus-within:border-[#3B82F6]">
-                <Search className="w-4 h-4 text-muted-foreground shrink-0" />
-                <input value={fPlaca} onChange={(e) => setFPlaca(e.target.value)} placeholder="Placa" className="w-full bg-transparent text-sm outline-none uppercase placeholder:normal-case" />
-              </label>
+            <div className="grid gap-2 grid-cols-2 lg:grid-cols-4 rounded-2xl bg-white border border-[#E2E4F0] p-3">
               <select value={fUsuario} onChange={(e) => setFUsuario(e.target.value)} className="px-3 py-2 rounded-xl border border-[#E2E4F0] text-sm bg-white">
                 <option value="">Todos os usuários</option>
                 {operadores.map((o) => <option key={o} value={o}>{o}</option>)}

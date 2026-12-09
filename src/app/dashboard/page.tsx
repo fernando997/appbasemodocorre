@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import { Bike, RefreshCw } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { getUnidadesAtivas } from '@/lib/unidade-ativa'
+import { SlaUnidade } from '@/components/triagem/sla-unidade'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function chamarBubble(endpoint: string, body: Record<string, unknown>): Promise<any> {
@@ -223,6 +224,8 @@ export default function DashboardPage() {
             <p className="text-[#3B82F6] text-xs">Atenção</p>
             <p className="font-bold text-base leading-tight text-[#3B82F6]">{atencao}</p>
           </div>
+          {/* celular: o SLA fica no header de cima */}
+          <SlaUnidade className="hidden lg:block" />
           <button
             onClick={handleAtualizar}
             disabled={atualizando}

@@ -1,5 +1,5 @@
 /*!
- * mc-moto v1.6.0 — Desenho clicável das motos para a Triagem de Retorno (Portal da Base)
+ * mc-moto v1.6.1 — Desenho clicável das motos para a Triagem de Retorno (Portal da Base)
  * Modo Corre · Fase 1 (2D) — CG 160 Start 2025 com fotos da frota; demais modelos em desenho esquemático provisório
  *
  * Uso:
@@ -10,7 +10,7 @@
  *            motivo-reprovacao (faixa de aviso na edição de triagem reprovada)
  *            modo | zona | somente-leitura | apenas-clique | cor-registro | url-arquivos
  * Início:    KM atual obrigatório antes de liberar a triagem
- * Etapas:    1 · Avarias externas (desenho clicável)  ·  2 · Checklist (24 itens)
+ * Etapas:    1 · Avarias externas (desenho clicável)  ·  2 · Checklist (25 itens)
  * Pendência: triagem iniciada fica salva no aparelho (com fotos); outra placa fica bloqueada até concluir
  * Eventos:   pronto | triagem-iniciada | triagem-retomada | triagem-pendente | peca-clicada | zona-alterada
  *            avaria-registrada | avaria-removida | checklist-alterado | triagem-concluida | triagem-descartada
@@ -29,7 +29,7 @@
  * O registro emitido traz a foto como Blob (JPEG, até 1600 px) em `foto` e uma URL local em `fotoUrl`.
  */
 (() => {
-  const VERSAO = '1.6.0';
+  const VERSAO = '1.6.1';
 
   const MODELOS = {
     'fan160-2024': 'CG 160 Fan 2024',
@@ -70,6 +70,7 @@
     ['BATERIA', 'Bateria', 'basicos', OPC_BAS, 'OK'],
     ['HASTE_TRAVA_BATERIA', 'Haste de trava da bateria', 'basicos', OPC_BAS, 'OK'],
     ['CHAVE', 'Chave', 'basicos', OPC_BAS, 'OK'],
+    ['ADESIVOS', 'Adesivos', 'basicos', OPC_BAS, 'OK'],
     ['MOTOR_LIGA', 'Motor liga', 'mecanica', OPC_SN, 'SIM'],
     ['MOTOR_BARULHO', 'Motor com barulho', 'mecanica', OPC_SN, 'NAO'],
     ['VAZAMENTO_OLEO_MOTOR', 'Vazamento de óleo no motor', 'mecanica', OPC_SN, 'NAO'],

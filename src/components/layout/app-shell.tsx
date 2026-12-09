@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Home, LayoutDashboard, Bike, Activity, LogOut, ChevronDown, Check, Building2, KeyRound, AlertTriangle, FileSignature, ShoppingCart, Bot, ClipboardCheck } from 'lucide-react'
+import { Home, LayoutDashboard, Bike, Activity, LogOut, ChevronDown, Check, Building2, KeyRound, AlertTriangle, FileSignature, ShoppingCart, Bot, ClipboardCheck, Timer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Sidebar } from './sidebar'
 import { setUnidadeAtiva } from '@/lib/unidade-ativa'
 import { useContratosPendentes } from '@/lib/use-contratos-pendentes'
-import { podeSolicitarCompra } from '@/lib/permissoes'
+import { podeSolicitarCompra, ehAdmin, ehMaster } from '@/lib/permissoes'
 import { useTriagensAguardando } from '@/lib/triagens'
+import { SlaUnidade } from '@/components/triagem/sla-unidade'
 
 type Unidade = { _id: string; 'Nome Unidade': string }
 
@@ -23,6 +24,7 @@ const navItems = [
   { href: '/contratos-pendentes', label: 'Contratos', labelMobile: 'Contr.', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', labelMobile: 'Compra', icon: ShoppingCart },
   { href: '/argus', label: 'Argus', labelMobile: 'Argus', icon: Bot },
+  { href: '/config-sla', label: 'Configurar SLA', labelMobile: 'SLA', icon: Timer },
 ]
 
 type Plataforma = 'ios' | 'android' | 'outro'
@@ -40,7 +42,8 @@ function MobileNavBar({ plataforma }: { plataforma: Plataforma }) {
   const router = useRouter()
   // Só monta no cliente (depois de detectar a plataforma), então pode ler o localStorage direto
   const [podeCompra] = useState(podeSolicitarCompra)
-  const items = navItems.filter((i) => i.href !== '/solicitar-compra' || podeCompra)
+  const [master] = useState(ehMaster)
+  const items = navItems.filter((i) => (i.href !== '/solicitar-compra' || podeCompra) && (i.href !== '/config-sla' || master))
   const contratosPendentes = useContratosPendentes()
   const triagensAguardando = useTriagensAguardando()
 
@@ -174,6 +177,7 @@ function MobileHeader({
           labelUnidade && <p className="text-xs text-[#8E92B3] leading-tight mt-0.5">{labelUnidade}</p>
         )}
       </div>
+      <SlaUnidade variante="escuro" />
       <button onClick={onDeslogar} className="p-1 text-[#8E92B3] hover:text-red-400 transition-colors shrink-0">
         <LogOut className="w-4 h-4" />
       </button>
@@ -196,9 +200,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const user = JSON.parse(localStorage.getItem('mc_user') ?? '{}')
       const tipo = user?.Tipo ?? ''
       const raw: Unidade[] = JSON.parse(localStorage.getItem('mc_unidades') ?? '[]')
-      if (tipo === 'ADMIN') {
+      if (ehAdmin(tipo)) {
         setIsAdmin(true)
-        setLabelUnidade('ADMIN')
+        setLabelUnidade(String(tipo).toUpperCase())
         setUnidades(raw)
         const ativa = localStorage.getItem('mc_unidade_ativa')
         if (ativa) {

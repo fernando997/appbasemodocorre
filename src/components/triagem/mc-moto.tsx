@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 // O script é carregado uma vez; o elemento <mc-moto> é criado à mão para
 // controlar atributos e eventos sem depender de como o React trata custom elements.
 
-export const MC_MOTO_VERSAO = '1.6.0'
+export const MC_MOTO_VERSAO = '1.6.1'
 const PASTA = '/mc-moto/v1/'
 
 export type McMotoElemento = HTMLElement & {

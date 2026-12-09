@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { getUnidadesAtivas } from '@/lib/unidade-ativa'
 
 // Triagens de retorno — dados do Bubble (workflows base-triagem*).
 // A lista fica num estado único compartilhado (tela /triagens e o contador do
 // menu), atualizado a cada 2 min e sempre que uma ação muda uma triagem.
 
-// Versão do Bubble chamada: false = live
+// Versão do Bubble chamada: false = live (texto = branch de teste, ex.: '53lgt')
 export const VERSAO_BUBBLE: boolean | string = false
 const INTERVALO_MS = 2 * 60 * 1000
 
@@ -43,6 +43,7 @@ export type Triagem = {
   modelo: string // código do componente: start160-2025, fan160-2024, fan160-2025
   base: string
   entradaRetorno: string // ISO — início do SLA
+  slaLimite?: string // ISO — limite gravado ao iniciar (prazo configurado naquele momento)
   status: StatusTriagem
   operadorId?: string
   operador?: string
@@ -61,9 +62,30 @@ export type TriagemDetalhe = Triagem & {
   historico: EventoHistorico[]
 }
 
-export const SLA_HORAS = 24
-const SLA_MS = SLA_HORAS * 60 * 60 * 1000
-const AVISO_MS = 4 * 60 * 60 * 1000
+// Prazo do SLA, aviso amarelo e limite de aumento de KM na aprovação da triagem —
+// configurados pelo MASTER (tabela config_sla do Bubble, vem junto no
+// base-triagens-listar). Sem configuração: 24 h, 4 h e 5.000 km.
+export type ConfigSla = { prazoHoras: number; avisoHoras: number; limiteKm: number; alteradoEm?: string }
+export const CONFIG_SLA_PADRAO: ConfigSla = { prazoHoras: 24, avisoHoras: 4, limiteKm: 5000 }
+const HORA_MS = 60 * 60 * 1000
+let configSla: ConfigSla = CONFIG_SLA_PADRAO
+// Sobe a cada gravação: uma listagem que saiu antes de salvar não traz o valor antigo de volta
+let versaoConfig = 0
+
+function lerConfigSla(c: Obj | undefined): ConfigSla {
+  const prazo = Number(c?.prazo_horas)
+  const aviso = Number(c?.aviso_horas)
+  const limite = Number(c?.limite_km)
+  if (!(prazo > 0)) return CONFIG_SLA_PADRAO
+  return {
+    prazoHoras: prazo,
+    avisoHoras: aviso >= 0 && aviso < prazo ? aviso : Math.min(CONFIG_SLA_PADRAO.avisoHoras, prazo / 2),
+    limiteKm: limite > 0 ? limite : CONFIG_SLA_PADRAO.limiteKm,
+    alteradoEm: iso(c?.alterado_em),
+  }
+}
+
+export const TOTAL_CHECKLIST = 25 // itens do checklist do componente mc-moto
 
 export const STATUS_PENDENTES: StatusTriagem[] = ['NOVA', 'EM ANDAMENTO', 'AGUARDANDO EDIÇÃO']
 export const STATUS_REALIZADAS: StatusTriagem[] = ['AGUARDANDO APROVAÇÃO', 'AGUARDANDO EDIÇÃO', 'APROVADO']
@@ -126,6 +148,7 @@ function montarTriagem(t: Obj, nomesBase: Map<string, string>, nomesUsuario: Map
     modelo: codigoModelo(modeloTexto, anoModelo),
     base: nomesBase.get(t.unidade) ?? '-',
     entradaRetorno: iso(t.sla_inicio) ?? iso(t['Created Date']) ?? new Date().toISOString(),
+    slaLimite: iso(t.sla_limite),
     status: (t.status ?? 'NOVA') as StatusTriagem,
     operadorId: t.operador || undefined,
     operador: t.operador ? nomesUsuario.get(t.operador) ?? '—' : undefined,
@@ -179,14 +202,21 @@ export type InfoSla = {
 
 // fim = concluidaEm quando a triagem já foi gravada; senão, agora.
 // Reprovada (AGUARDANDO EDIÇÃO) continua contando — regra a definir no escopo.
-export function calcularSla(t: Pick<Triagem, 'entradaRetorno' | 'concluidaEm' | 'status'>, agora = Date.now()): InfoSla {
+// Limite: o gravado na triagem (prazo da época em que foi iniciada); moto ainda
+// sem triagem usa o prazo configurado agora.
+export function calcularSla(
+  t: Pick<Triagem, 'entradaRetorno' | 'concluidaEm' | 'status'> & { slaLimite?: string },
+  agora = Date.now(),
+): InfoSla {
   const inicio = new Date(t.entradaRetorno).getTime()
+  const gravado = t.slaLimite ? new Date(t.slaLimite).getTime() : NaN
+  const limite = isNaN(gravado) ? inicio + configSla.prazoHoras * HORA_MS : gravado
   const fimContagem = t.concluidaEm && t.status !== 'AGUARDANDO EDIÇÃO' ? new Date(t.concluidaEm).getTime() : agora
-  const restante = inicio + SLA_MS - fimContagem
+  const restante = limite - fimContagem
   const estourado = restante < 0
   return {
     texto: estourado ? `Estourado há ${fmtDuracao(-restante)}` : `Faltam ${fmtDuracao(restante)}`,
-    cor: estourado ? 'vermelho' : restante <= AVISO_MS ? 'amarelo' : 'verde',
+    cor: estourado ? 'vermelho' : restante <= configSla.avisoHoras * HORA_MS ? 'amarelo' : 'verde',
     estourado,
     restanteMs: restante,
     aguardandoMs: fimContagem - inicio,
@@ -205,22 +235,28 @@ export function fmtDataHora(iso?: string) {
 export function podeIniciar(t: Triagem) {
   return t.status === 'NOVA'
 }
+// Qualquer usuário continua uma triagem em andamento ou edita uma triagem
+// concluída/reprovada, não só quem iniciou. O operador passa a ser quem concluir.
+// O andamento (KM, avarias, checklist) fica no aparelho de quem está fazendo:
+// em outro aparelho a triagem recomeça vazia.
 export function podeContinuar(t: Triagem, usuarioId: string) {
-  return t.status === 'EM ANDAMENTO' && !!usuarioId && t.operadorId === usuarioId
+  return t.status === 'EM ANDAMENTO' && !!usuarioId
 }
 export function podeEditar(t: Triagem, usuarioId: string) {
-  return (t.status === 'AGUARDANDO APROVAÇÃO' || t.status === 'AGUARDANDO EDIÇÃO') && !!usuarioId && t.operadorId === usuarioId
+  return (t.status === 'AGUARDANDO APROVAÇÃO' || t.status === 'AGUARDANDO EDIÇÃO') && !!usuarioId
 }
-// Aguardam ação do usuário: NOVA, a dele em andamento e a dele reprovada
+// Aguardam ação: NOVA, em andamento e reprovada (de qualquer usuário)
 export function aguardaAcao(t: Triagem, usuarioId: string) {
-  return podeIniciar(t) || podeContinuar(t, usuarioId) || (t.status === 'AGUARDANDO EDIÇÃO' && t.operadorId === usuarioId)
+  return podeIniciar(t) || podeContinuar(t, usuarioId) || (t.status === 'AGUARDANDO EDIÇÃO' && !!usuarioId)
 }
 
 // ---------- lista (estado compartilhado) ----------
 
-type Estado = { lista: Triagem[]; carregando: boolean; erro: string | null; carregado: boolean }
+// retorno = motos que estão agora em RETORNO DE LOCAÇÃO (a triagem deste retorno ou a NOVA)
+// configOk = a configuração do SLA já veio do Bubble ao menos uma vez (senão é o padrão 24 h / 4 h)
+type Estado = { lista: Triagem[]; retorno: Triagem[]; config: ConfigSla; configOk: boolean; carregando: boolean; erro: string | null; carregado: boolean }
 
-let estado: Estado = { lista: [], carregando: false, erro: null, carregado: false }
+let estado: Estado = { lista: [], retorno: [], config: CONFIG_SLA_PADRAO, configOk: false, carregando: false, erro: null, carregado: false }
 let usuarios = 0
 let timer: ReturnType<typeof setInterval> | null = null
 const ouvintes = new Set<() => void>()
@@ -234,9 +270,11 @@ function definir(parcial: Partial<Estado>) {
 export async function recarregarTriagens() {
   if (estado.carregando) return
   definir({ carregando: true, erro: null })
+  const versao = versaoConfig
   try {
     const data = await chamarBubble('base-triagens-listar', { unidade: getUnidadesAtivas() })
     const r = data?.response ?? {}
+    if (versao === versaoConfig) configSla = lerConfigSla(r.config_sla)
     const nomesBase = nomesDeUnidades(r.unidades)
     const nomesUsuario = nomesDeUsuarios(r.operadores)
     const veiculos = (r.veiculos ?? []) as Obj[]
@@ -244,13 +282,15 @@ export async function recarregarTriagens() {
     const triagens = ((r.triagens ?? []) as Obj[]).map((t) =>
       montarTriagem(t, nomesBase, nomesUsuario, anoPorVeiculo.get(t.veiculo)),
     )
-    // Motos em RETORNO DE LOCAÇÃO sem triagem deste retorno (mesma data de
-    // entrada no status) aparecem como NOVA; a triagem nasce ao Iniciar
+    // Triagem deste retorno = mesma moto e mesma data de entrada no status
+    const doRetorno = (v: Obj) => {
+      const entrada = new Date(v.status_veiculo_date).getTime()
+      return triagens.find((t) => t.veiculoId === v._id && Math.abs(new Date(t.entradaRetorno).getTime() - entrada) < 1000)
+    }
+    // Motos em RETORNO DE LOCAÇÃO sem triagem deste retorno aparecem como NOVA;
+    // a triagem nasce ao Iniciar
     const novas: Triagem[] = veiculos
-      .filter((v) => {
-        const entrada = new Date(v.status_veiculo_date).getTime()
-        return !triagens.some((t) => t.veiculoId === v._id && Math.abs(new Date(t.entradaRetorno).getTime() - entrada) < 1000)
-      })
+      .filter((v) => !doRetorno(v))
       .map((v) => {
         const modeloTexto = String(v.modelo ?? '')
         return {
@@ -267,7 +307,10 @@ export async function recarregarTriagens() {
           problemasChecklist: 0,
         }
       })
-    definir({ lista: [...novas, ...triagens], carregando: false, carregado: true })
+    const retorno = veiculos
+      .map((v) => doRetorno(v) ?? novas.find((n) => n.veiculoId === v._id))
+      .filter((t): t is Triagem => !!t)
+    definir({ lista: [...novas, ...triagens], retorno, config: configSla, configOk: true, carregando: false, carregado: true })
   } catch {
     definir({ carregando: false, carregado: true, erro: 'Não foi possível carregar as triagens.' })
   }
@@ -299,6 +342,55 @@ export function useTriagensAguardando(): number {
   if (lista.length === 0) return 0
   const { id } = usuarioAtual()
   return lista.filter((t) => aguardaAcao(t, id)).length
+}
+
+// ---------- SLA da unidade ----------
+
+// Tempo médio das motos que estão agora em RETORNO DE LOCAÇÃO nas unidades
+// ativas (ADMIN: todas as selecionadas juntas). Cada moto conta pela regra do
+// SLA: até agora, ou até a conclusão quando já aguarda aprovação.
+export type SlaUnidade = { qtd: number; mediaMs: number; cor: InfoSla['cor'] }
+
+export function calcularSlaUnidade(retorno: Triagem[], agora = Date.now()): SlaUnidade {
+  if (retorno.length === 0) return { qtd: 0, mediaMs: 0, cor: 'verde' }
+  const soma = retorno.reduce((s, t) => s + calcularSla(t, agora).aguardandoMs, 0)
+  const mediaMs = soma / retorno.length
+  const restante = configSla.prazoHoras * HORA_MS - mediaMs
+  return { qtd: retorno.length, mediaMs, cor: restante < 0 ? 'vermelho' : restante <= configSla.avisoHoras * HORA_MS ? 'amarelo' : 'verde' }
+}
+
+export function useSlaUnidade(): SlaUnidade & { carregado: boolean; config: ConfigSla } {
+  const { retorno, carregado, config } = useTriagens()
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setAgora(Date.now()), 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return { ...calcularSlaUnidade(retorno, agora), carregado, config }
+}
+
+// ---------- configuração do SLA (só MASTER) ----------
+
+// Grava prazo, aviso amarelo e limite de KM (vale para todas as unidades). O Bubble só
+// grava se o usuário for MASTER e os valores forem válidos (prazo > 0, 0 ≤ aviso < prazo, limite > 0).
+export async function salvarConfigSla(prazoHoras: number, avisoHoras: number, limiteKm: number): Promise<ConfigSla> {
+  const { id: usuarioBase } = usuarioAtual()
+  const data = await chamarBubble('base-config-sla-salvar', {
+    usuario_base: usuarioBase,
+    prazo_horas: prazoHoras,
+    aviso_horas: avisoHoras,
+    limite_km: limiteKm,
+  })
+  const r = data?.response ?? {}
+  if (!(r.ok === true || r.ok === 'yes')) throw new Error('A configuração não foi gravada')
+  versaoConfig += 1
+  // Sem a configuração na resposta: vale o que acabou de ser enviado
+  configSla = Number(r.config?.prazo_horas) > 0
+    ? lerConfigSla(r.config)
+    : { prazoHoras, avisoHoras, limiteKm, alteradoEm: new Date().toISOString() }
+  definir({ config: configSla })
+  recarregarTriagens()
+  return configSla
 }
 
 // ---------- ações ----------
@@ -401,12 +493,47 @@ async function enviarFoto(foto: Blob, nome: string): Promise<string> {
 
 // Concluir (ou concluir a edição): sobe as fotos novas, grava as avarias e
 // chama base-triagem-concluir (status → AGUARDANDO APROVAÇÃO).
+// Erros da conclusão que pedem uma mensagem própria na tela
+// checklist: falta responder item; ja-concluida: outra pessoa já concluiu (ou foi aprovada)
+export class ErroTriagem extends Error {
+  constructor(public codigo: 'checklist' | 'ja-concluida', mensagem: string) {
+    super(mensagem)
+  }
+}
+
+// Confere no Bubble se a triagem ainda pode ser concluída por este aparelho.
+// true = já está gravada por este usuário (tentativa anterior chegou ao Bubble).
+async function conferirAntesDeConcluir(triagemId: string, edicao: boolean, usuarioBase: string): Promise<boolean> {
+  const data = await chamarBubble('base-triagem-consultar', { triagem: triagemId })
+  const t = data?.response?.triagem
+  if (!t?._id) throw new Error('Triagem não encontrada')
+  const status = String(t.status ?? '') as StatusTriagem
+  if (edicao) {
+    if (status === 'AGUARDANDO APROVAÇÃO' || status === 'AGUARDANDO EDIÇÃO') return false
+    throw new ErroTriagem('ja-concluida', 'Esta triagem já foi aprovada e não pode mais ser editada.')
+  }
+  if (status === 'EM ANDAMENTO') return false
+  if (status === 'AGUARDANDO APROVAÇÃO' && t.operador === usuarioBase) return true
+  throw new ErroTriagem('ja-concluida', 'Esta triagem já foi concluída por outra pessoa.')
+}
+
 export async function gravarTriagemConcluida(
   triagemId: string,
   d: TriagemConcluida,
   progresso?: (texto: string) => void,
 ) {
+  // Checklist completo é obrigatório (o componente já bloqueia; o Bubble também confere)
+  if (d.checklist.length < TOTAL_CHECKLIST || d.checklist.some((c) => !c.resposta)) {
+    throw new ErroTriagem('checklist', 'Responda todos os itens do checklist antes de concluir.')
+  }
+
   const { id: usuarioBase } = usuarioAtual()
+  progresso?.('Conferindo a triagem...')
+  if (await conferirAntesDeConcluir(triagemId, !!d.edicao, usuarioBase)) {
+    limparEnviadas(triagemId)
+    recarregarTriagens()
+    return
+  }
   const enviadas = lerEnviadas(triagemId)
   const novas = d.registros.filter((r) => !r.existente && r.foto instanceof Blob)
 
@@ -423,8 +550,11 @@ export async function gravarTriagemConcluida(
       observacao: r.observacao,
       foto: url,
       criado_em: r.criadoEm,
+      edicao: !!d.edicao,
     })
-    const idBubble = resp?.response?.avaria?._id ?? resp?.response?.avaria ?? 'ok'
+    // Sem avaria na resposta: o Bubble recusou (a triagem mudou de status no meio)
+    const idBubble = resp?.response?.avaria?._id ?? resp?.response?.avaria
+    if (!idBubble) throw new Error('A avaria não foi gravada')
     gravarEnviada(triagemId, r.id, String(idBubble))
   }
 

@@ -9,12 +9,12 @@ import { cn } from '@/lib/utils'
 import {
   type TriagemDetalhe, type TriagemConcluida,
   consultarTriagem, usuarioAtual, podeContinuar, podeEditar, calcularSla, fmtDataHora,
-  gravarTriagemConcluida, registrarEdicaoIniciada,
+  gravarTriagemConcluida, registrarEdicaoIniciada, ErroTriagem,
 } from '@/lib/triagens'
 
 type Modo = 'executar' | 'editar' | 'consulta'
 // 'retomar' (só na URL): abre a triagem pendente do aparelho no modo que a regra permitir
-type Etapa = 'tela' | 'gravando' | 'sucesso' | 'erro'
+type Etapa = 'tela' | 'gravando' | 'sucesso' | 'erro' | 'ja-concluida'
 
 const TITULO: Record<Modo, string> = {
   executar: 'Triagem de retorno',
@@ -52,6 +52,7 @@ function TriagemConteudo() {
   const [erroComp, setErroComp] = useState<string | null>(null)
   const [erroCarga, setErroCarga] = useState(false)
   const [progresso, setProgresso] = useState('')
+  const [erroMsg, setErroMsg] = useState<string | null>(null)
   const elRef = useRef<McMotoElemento | null>(null)
 
   useEffect(() => {
@@ -102,13 +103,22 @@ function TriagemConteudo() {
       return
     }
     setEtapa('gravando')
+    setErroMsg(null)
     setProgresso('Gravando triagem...')
     try {
       await gravarTriagemConcluida(triagem.id, detail as TriagemConcluida, setProgresso)
       // Só depois de gravar: libera o aparelho para a próxima moto
       await elRef.current?.finalizarTriagem()
       setEtapa('sucesso')
-    } catch {
+    } catch (e) {
+      if (e instanceof ErroTriagem && e.codigo === 'ja-concluida') {
+        // Outra pessoa concluiu: descarta o que estava guardado neste aparelho
+        try { await elRef.current?.finalizarTriagem() } catch {}
+        setErroMsg(e.message)
+        setEtapa('ja-concluida')
+        return
+      }
+      setErroMsg(e instanceof ErroTriagem ? e.message : null)
       setEtapa('erro')
     }
   }, [triagem, router])
@@ -160,11 +170,24 @@ function TriagemConteudo() {
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {aviso}
         </div>
       )}
+      {modo === 'executar' && triagem.operadorId && triagem.operadorId !== usuario && (
+        <div className="mb-4 rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800 flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          Triagem iniciada por {triagem.operador}. O que foi feito no aparelho dessa pessoa não aparece aqui: preencha KM, avarias e checklist.
+        </div>
+      )}
       {erroComp && (
         <div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">{erroComp}</div>
       )}
 
-      {etapa === 'sucesso' ? (
+      {etapa === 'ja-concluida' ? (
+        <Caixa
+          icone={<Lock className="w-12 h-12 text-[#C5C8E4]" />}
+          titulo={erroMsg ?? 'Esta triagem já foi concluída.'}
+          sub="O que estava salvo neste aparelho foi descartado. O aparelho está livre para a próxima triagem."
+          acao={<button onClick={() => router.push('/triagens')} className="mt-5 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#3B82F6] text-white hover:bg-[#2563EB]">Voltar para Triagens</button>}
+        />
+      ) : etapa === 'sucesso' ? (
         <Caixa
           icone={<CheckCircle2 className="w-12 h-12 text-emerald-500" />}
           titulo="Triagem gravada"
@@ -196,7 +219,7 @@ function TriagemConteudo() {
             )}
             {etapa === 'erro' && (
               <div className="mt-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-                Não foi possível gravar. Nada foi perdido: a triagem continua salva neste aparelho. Tente concluir de novo.
+                {erroMsg ?? 'Não foi possível gravar. Nada foi perdido: a triagem continua salva neste aparelho. Tente concluir de novo.'}
               </div>
             )}
           </div>

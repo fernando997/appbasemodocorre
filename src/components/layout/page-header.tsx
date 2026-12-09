@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { UserCircle, Building2, ChevronDown } from 'lucide-react'
+import { ehAdmin } from '@/lib/permissoes'
 
 interface PageHeaderProps {
   title: string
@@ -44,7 +45,7 @@ export function PageHeader({ title, description, icon, iconColor = 'bg-[#1B2043]
     return () => document.removeEventListener('mousedown', fechar)
   }, [])
 
-  const isAdmin = user && (user.tipo === 'ADMIN' || user.unidades.length > 1)
+  const isAdmin = user && (ehAdmin(user.tipo) || user.unidades.length > 1)
 
   return (
     <div className="flex items-center gap-3 px-5 sm:px-8 py-2.5 bg-white border-b border-[#E2E4F0] sticky top-0 z-10 shadow-[0_1px_8px_rgba(99,102,241,0.06)]">

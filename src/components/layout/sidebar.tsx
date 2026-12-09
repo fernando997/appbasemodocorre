@@ -14,13 +14,14 @@ import {
   ShoppingCart,
   Bot,
   ClipboardCheck,
+  Timer,
   X,
   LogOut,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { setUnidadeAtiva } from '@/lib/unidade-ativa'
 import { useContratosPendentes } from '@/lib/use-contratos-pendentes'
-import { podeSolicitarCompra } from '@/lib/permissoes'
+import { podeSolicitarCompra, ehAdmin, ehMaster } from '@/lib/permissoes'
 import { useTriagensAguardando } from '@/lib/triagens'
 
 type Unidade = { _id: string; 'Nome Unidade': string }
@@ -36,6 +37,7 @@ const navItems = [
   { href: '/contratos-pendentes', label: 'Contratos Pendentes', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', icon: ShoppingCart },
   { href: '/argus', label: 'Argus', icon: Bot },
+  { href: '/config-sla', label: 'Configurar SLA', icon: Timer },
 ]
 
 export function Sidebar({ onClose }: { onClose?: () => void }) {
@@ -46,19 +48,21 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   const [unidades, setUnidades] = useState<Unidade[]>([])
   const [unidadeAtiva, setUnidadeAtivaState] = useState<string>('todas')
   const [podeCompra, setPodeCompra] = useState(false)
+  const [master, setMaster] = useState(false)
   const contratosPendentes = useContratosPendentes()
   const triagensAguardando = useTriagensAguardando()
 
   useEffect(() => {
     try {
       setPodeCompra(podeSolicitarCompra())
+      setMaster(ehMaster())
       const user = JSON.parse(localStorage.getItem('mc_user') ?? '{}')
       const tipo = user?.Tipo ?? ''
       const raw: Unidade[] = JSON.parse(localStorage.getItem('mc_unidades') ?? '[]')
 
-      if (tipo === 'ADMIN') {
+      if (ehAdmin(tipo)) {
         setIsAdmin(true)
-        setLabelUnidade('ADMIN')
+        setLabelUnidade(String(tipo).toUpperCase())
         setUnidades(raw)
 
         const ativa = localStorage.getItem('mc_unidade_ativa')
@@ -109,7 +113,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       </div>
 
       <nav className="flex-1 px-3 py-5 space-y-1">
-        {navItems.filter((i) => i.href !== '/solicitar-compra' || podeCompra).map(({ href, label, icon: Icon }) => (
+        {navItems.filter((i) => (i.href !== '/solicitar-compra' || podeCompra) && (i.href !== '/config-sla' || master)).map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}
