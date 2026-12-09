@@ -2,12 +2,13 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Home, LayoutDashboard, Bike, Activity, LogOut, ChevronDown, Check, Building2, KeyRound, AlertTriangle, FileSignature, ShoppingCart, Bot } from 'lucide-react'
+import { Home, LayoutDashboard, Bike, Activity, LogOut, ChevronDown, Check, Building2, KeyRound, AlertTriangle, FileSignature, ShoppingCart, Bot, ClipboardCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Sidebar } from './sidebar'
 import { setUnidadeAtiva } from '@/lib/unidade-ativa'
 import { useContratosPendentes } from '@/lib/use-contratos-pendentes'
 import { podeSolicitarCompra } from '@/lib/permissoes'
+import { useTriagensAguardando } from '@/lib/triagens'
 
 type Unidade = { _id: string; 'Nome Unidade': string }
 
@@ -17,6 +18,7 @@ const navItems = [
   { href: '/liberacao-cpf', label: 'Liberação', labelMobile: 'Liber.', icon: KeyRound },
   { href: '/recebimento', label: 'Recebimento', labelMobile: 'Receb.', icon: Bike },
   { href: '/movimentacao', label: 'Funções', labelMobile: 'Funções', icon: Activity },
+  { href: '/triagens', label: 'Triagens', labelMobile: 'Triag.', icon: ClipboardCheck },
   { href: '/ocorrencias', label: 'Ocorrências', labelMobile: 'Ocorr.', icon: AlertTriangle },
   { href: '/contratos-pendentes', label: 'Contratos', labelMobile: 'Contr.', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', labelMobile: 'Compra', icon: ShoppingCart },
@@ -40,6 +42,7 @@ function MobileNavBar({ plataforma }: { plataforma: Plataforma }) {
   const [podeCompra] = useState(podeSolicitarCompra)
   const items = navItems.filter((i) => i.href !== '/solicitar-compra' || podeCompra)
   const contratosPendentes = useContratosPendentes()
+  const triagensAguardando = useTriagensAguardando()
 
   return (
     <nav className={cn(
@@ -47,7 +50,7 @@ function MobileNavBar({ plataforma }: { plataforma: Plataforma }) {
       plataforma === 'android' ? 'fixed bottom-0 left-0 right-0 border-t' : 'border-b'
     )}>
       {items.map(({ href, labelMobile, icon: Icon }) => {
-        const isAtivo = pathname === href
+        const isAtivo = pathname === href || (href === '/triagens' && pathname.startsWith('/triagens/'))
         return (
           <button
             key={href}
@@ -59,6 +62,11 @@ function MobileNavBar({ plataforma }: { plataforma: Plataforma }) {
               {href === '/contratos-pendentes' && contratosPendentes > 0 && (
                 <span className="absolute -top-2 -right-3 min-w-4 h-4 px-1 rounded-full bg-[#4FB648] text-white text-[10px] font-bold leading-none flex items-center justify-center">
                   {contratosPendentes}
+                </span>
+              )}
+              {href === '/triagens' && triagensAguardando > 0 && (
+                <span className="absolute -top-2 -right-3 min-w-4 h-4 px-1 rounded-full bg-[#F59E0B] text-white text-[10px] font-bold leading-none flex items-center justify-center">
+                  {triagensAguardando}
                 </span>
               )}
             </span>

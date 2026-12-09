@@ -13,6 +13,7 @@ import {
   FileSignature,
   ShoppingCart,
   Bot,
+  ClipboardCheck,
   X,
   LogOut,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { setUnidadeAtiva } from '@/lib/unidade-ativa'
 import { useContratosPendentes } from '@/lib/use-contratos-pendentes'
 import { podeSolicitarCompra } from '@/lib/permissoes'
+import { useTriagensAguardando } from '@/lib/triagens'
 
 type Unidade = { _id: string; 'Nome Unidade': string }
 
@@ -29,6 +31,7 @@ const navItems = [
   { href: '/liberacao-cpf', label: 'Liberação de Veículos', icon: KeyRound },
   { href: '/recebimento', label: 'Recebimento de Motos', icon: Bike },
   { href: '/movimentacao', label: 'Funções', icon: Activity },
+  { href: '/triagens', label: 'Triagens', icon: ClipboardCheck },
   { href: '/ocorrencias', label: 'Ocorrências', icon: AlertTriangle },
   { href: '/contratos-pendentes', label: 'Contratos Pendentes', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', icon: ShoppingCart },
@@ -44,6 +47,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   const [unidadeAtiva, setUnidadeAtivaState] = useState<string>('todas')
   const [podeCompra, setPodeCompra] = useState(false)
   const contratosPendentes = useContratosPendentes()
+  const triagensAguardando = useTriagensAguardando()
 
   useEffect(() => {
     try {
@@ -112,7 +116,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             onClick={onClose}
             className={cn(
               'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
-              pathname === href
+              pathname === href || (href === '/triagens' && pathname.startsWith('/triagens/'))
                 ? 'bg-[#3B82F6] text-white shadow-[0_4px_12px_rgba(59,130,246,0.35)]'
                 : 'text-[#8E92B3] hover:bg-[#262B59] hover:text-slate-100'
             )}
@@ -122,6 +126,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             {href === '/contratos-pendentes' && contratosPendentes > 0 && (
               <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-[#4FB648] text-white text-[11px] font-bold flex items-center justify-center">
                 {contratosPendentes}
+              </span>
+            )}
+            {href === '/triagens' && triagensAguardando > 0 && (
+              <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-[#F59E0B] text-white text-[11px] font-bold flex items-center justify-center">
+                {triagensAguardando}
               </span>
             )}
           </Link>

@@ -25,6 +25,7 @@ const ENDPOINTS_PERMITIDOS = new Set([
   'NOVO-bateria-abertas', 'NOVO-bateria-assumir', 'NOVO-bateria-finalizar', 'receber-moto',
   'recebimento-de-motos', 'registrar-solicitacao-base', 'resumo-moto-base', 'saida-entrada',
   'status-de-movimentação', 'teste-rastreamento', 'vistoria_devolucao',
+  'base-triagens-listar', 'base-triagem-iniciar', 'base-triagem-consultar', 'base-triagem-avaria-salvar', 'base-triagem-concluir', 'base-triagem-edicao-iniciada',
 ])
 
 // Proxy server-side para o Bubble — esconde o BUBBLE_PRIVATE_KEY (e a apikey)

@@ -45,6 +45,8 @@ const ALIASES_TIPO_VISTORIA: Record<string, string[]> = {
 
 // Data de um registro do Bubble — 'Created Date' pode vir como timestamp numérico
 // ou como texto ISO; Number() sozinho vira NaN no segundo caso e o sort não ordena
+const AVISO_RETORNO = 'Esta moto está em RETORNO DE LOCAÇÃO. O status só pode ser alterado depois que a triagem for feita e aprovada (menu Triagens).'
+
 function tsRegistro(registro: Record<string, unknown>): number {
   const bruto = registro['Created Date'] ?? registro.data
   if (bruto == null) return 0
@@ -385,6 +387,9 @@ export default function MovimentacaoPage() {
 
   const [veiculoFuncoes, setVeiculoFuncoes] = useState<Record<string, unknown> | null>(null)
   const statusLocado = String(veiculoFuncoes?.status_veiculo_desc ?? '').toUpperCase() === 'LOCADO'
+  // Trava da triagem: moto em RETORNO DE LOCAÇÃO só muda de status depois da triagem aprovada
+  const emRetorno = String(veiculoFuncoes?.status_veiculo_desc ?? '').trim().toUpperCase() === 'RETORNO DE LOCAÇÃO'
+  const [avisoRetorno, setAvisoRetorno] = useState(false)
   const contratoDevolucaoId = (veiculoFuncoes?.contrato as { _id?: string } | undefined)?._id ?? ''
   const clienteInfo = veiculoFuncoes?.cliente as { nome_completo?: string; celular?: string } | undefined
   const [pendenciasVeiculo, setPendenciasVeiculo] = useState<Record<string, unknown>[]>([])
@@ -1180,7 +1185,13 @@ export default function MovimentacaoPage() {
         USER: String(user?.cpf ?? ''),
       }
 
-      await chamarBubble('base_vistoria_disponibilidade', body, 'json')
+      const respDisp = await chamarBubble('base_vistoria_disponibilidade', body, 'json')
+      if (respDisp?.response?.bloqueado === true || respDisp?.response?.bloqueado === 'yes') {
+        setEtapaEnvio(null)
+        setEnviandoVistoria(false)
+        setAvisoRetorno(true)
+        return
+      }
 
       // Em paralelo — não segura a tela de sucesso
       const veiculoVistoria = veiculoFuncoes
@@ -1825,7 +1836,7 @@ export default function MovimentacaoPage() {
                 </div>
               </button>
               <button
-                onClick={() => { if (!statusLocado) { setNovoStatus(''); setKmEditarStatus(''); setMotivoSolicitacao(''); setErroSolicitacao(''); setAcao('editar-status'); buscarStatusVeiculo() } }}
+                onClick={() => { if (emRetorno) { setAvisoRetorno(true); return } if (!statusLocado) { setNovoStatus(''); setKmEditarStatus(''); setMotivoSolicitacao(''); setErroSolicitacao(''); setAcao('editar-status'); buscarStatusVeiculo() } }}
                 className={`flex flex-col items-center gap-2 bg-white border rounded-xl px-4 py-4 shadow-sm transition-all ${
                   statusLocado ? 'opacity-50 cursor-not-allowed' : 'hover:shadow-md hover:border-purple-300'
                 }`}
@@ -2111,6 +2122,10 @@ export default function MovimentacaoPage() {
                   <button
                     key={tipo}
                     onClick={() => {
+                      if (emRetorno && (tipo === 'DISPONIBILIDADE' || tipo === 'ENTREGA' || (tipo === 'SUBSTITUIÇÃO' && !pendenteRetirarCard))) {
+                        setAvisoRetorno(true)
+                        return
+                      }
                       if (tipo === 'SUBSTITUIÇÃO') {
                         // Os nomes indicam a AÇÃO PENDENTE: 'vistorias-retirar' tem registro
                         // quando essa moto ainda precisa ser retirada (INCLUIR feito, RETIRAR pendente)
@@ -3291,6 +3306,21 @@ export default function MovimentacaoPage() {
       )}
 
       {/* ═══════════ SUBSTITUIÇÃO — Moto Nova (última fase) ═══════════ */}
+      {/* Aviso: moto em retorno de locação sem triagem aprovada */}
+      {avisoRetorno && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-4" onClick={() => setAvisoRetorno(false)}>
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-amber-500 px-5 py-4 flex items-center gap-2 text-white">
+              <AlertTriangle className="w-5 h-5" />
+              <p className="font-semibold">Status não alterado</p>
+            </div>
+            <p className="px-5 py-4 text-sm text-foreground">{AVISO_RETORNO}</p>
+            <div className="px-5 pb-5 flex justify-end">
+              <button onClick={() => setAvisoRetorno(false)} className="px-4 py-2 rounded-xl text-sm font-semibold bg-[#3B82F6] text-white hover:bg-[#2563EB]">Entendi</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Erro */}
       {erro && (
         <div className="max-w-md mx-auto">

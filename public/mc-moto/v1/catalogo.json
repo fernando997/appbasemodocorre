@@ -1,0 +1,2172 @@
+{
+  "versao": "1.4.0",
+  "zonas": {
+    "frente": "Frente",
+    "guidao": "Guidão e comandos",
+    "esquerda": "Lado esquerdo",
+    "direita": "Lado direito",
+    "traseira": "Traseira",
+    "rodas": "Rodas e pneus",
+    "centro": "Tanque e banco"
+  },
+  "checklist": [
+    {
+      "codigo": "FILTRO_AR",
+      "item": "Filtro de ar",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "CONDUTOR_FILTRO_AR",
+      "item": "Condutor do filtro de ar",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "PLACA",
+      "item": "Placa",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "FREIO_COMBINADO",
+      "item": "Sistema de freio combinado",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "MODULO",
+      "item": "Módulo",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "BATERIA",
+      "item": "Bateria",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "HASTE_TRAVA_BATERIA",
+      "item": "Haste de trava da bateria",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "CHAVE",
+      "item": "Chave",
+      "grupo": "basicos",
+      "grupoNome": "Itens básicos",
+      "opcoes": [
+        "OK",
+        "TROCAR",
+        "FALTA"
+      ],
+      "normal": "OK"
+    },
+    {
+      "codigo": "MOTOR_LIGA",
+      "item": "Motor liga",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "SIM"
+    },
+    {
+      "codigo": "MOTOR_BARULHO",
+      "item": "Motor com barulho",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "VAZAMENTO_OLEO_MOTOR",
+      "item": "Vazamento de óleo no motor",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "FREIO_BARULHO",
+      "item": "Freio com barulho",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "FREANDO_BEM",
+      "item": "Está freando bem",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "SIM"
+    },
+    {
+      "codigo": "FREIO_DURO",
+      "item": "Freio duro",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "BENGALA_VAZAMENTO",
+      "item": "Bengala com vazamento",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "BENGALA_EMPENADA",
+      "item": "Bengala empenada",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "CHASSI_EMPENADO",
+      "item": "Chassi empenado",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "ACELERADOR_DURO",
+      "item": "Acelerador duro",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "NAO_ACELERA",
+      "item": "Não acelera",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "EMBREAGEM_DURA",
+      "item": "Embreagem dura",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "EMBREAGEM_PATINANDO",
+      "item": "Embreagem patinando",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "RODA_DIANT_TORTA",
+      "item": "Roda dianteira torta ou quebrada",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "RODA_TRAS_TORTA",
+      "item": "Roda traseira torta ou quebrada",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    },
+    {
+      "codigo": "RELACAO_ESTICADOR",
+      "item": "Relação com menos de 50% do esticador",
+      "grupo": "mecanica",
+      "grupoNome": "Mecânica e funcionamento",
+      "opcoes": [
+        "SIM",
+        "NAO"
+      ],
+      "normal": "NAO"
+    }
+  ],
+  "modelos": [
+    {
+      "id": "fan160-2024",
+      "nome": "CG 160 Fan 2024",
+      "tipo": "esquema",
+      "vistas": [
+        {
+          "id": "esquerda",
+          "nome": "Esquerda",
+          "imagem": null
+        },
+        {
+          "id": "direita",
+          "nome": "Direita",
+          "imagem": null
+        },
+        {
+          "id": "frente",
+          "nome": "Frente",
+          "imagem": null
+        },
+        {
+          "id": "traseira",
+          "nome": "Traseira",
+          "imagem": null
+        },
+        {
+          "id": "superior",
+          "nome": "Superior",
+          "imagem": null
+        }
+      ],
+      "pecas": [
+        {
+          "codigo": "FAROL",
+          "nome": "Farol",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_DE",
+          "nome": "Seta dianteira esquerda",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_DD",
+          "nome": "Seta dianteira direita",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_DIANT",
+          "nome": "Carenagem dianteira (do farol)",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PARALAMA_DIANT",
+          "nome": "Paralama dianteiro",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "GUIDAO",
+          "nome": "Guidão",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RETRO_E",
+          "nome": "Retrovisor esquerdo",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RETRO_D",
+          "nome": "Retrovisor direito",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MANETE_FREIO",
+          "nome": "Manete de freio",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MANETE_EMBR",
+          "nome": "Manete de embreagem",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ACELERADOR",
+          "nome": "Acelerador (manopla)",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BOTOES_E",
+          "nome": "Botões do punho esquerdo",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BOTOES_D",
+          "nome": "Botões do punho direito",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "IGNICAO",
+          "nome": "Miolo de ignição",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PAINEL",
+          "nome": "Painel digital",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MACARRAO",
+          "nome": "Macarrão",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "TANQUE",
+          "nome": "Tanque",
+          "zona": "centro",
+          "zonaNome": "Tanque e banco",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BANCO",
+          "nome": "Banco",
+          "zona": "centro",
+          "zonaNome": "Tanque e banco",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ABA_TANQUE_E",
+          "nome": "Aba do tanque esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ABA_TANQUE_D",
+          "nome": "Aba do tanque direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_LAT_E",
+          "nome": "Tampa lateral esquerda (sob o banco)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_LAT_D",
+          "nome": "Tampa lateral direita (sob o banco)",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "TAMPA_MOTOR_E",
+          "nome": "Tampa lateral do motor esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "TAMPA_MOTOR_D",
+          "nome": "Tampa lateral do motor direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PESINHO",
+          "nome": "Pesinho (descanso lateral)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESTRIBO_E",
+          "nome": "Estribo esquerdo (suporte da pedaleira traseira)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESTRIBO_D",
+          "nome": "Estribo direito (suporte da pedaleira traseira)",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PEDAL_MARCHA",
+          "nome": "Pedal de marcha",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PEDAL_FREIO",
+          "nome": "Pedal de freio",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_DIANT_E",
+          "nome": "Pedaleira dianteira esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_DIANT_D",
+          "nome": "Pedaleira dianteira direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_TRAS_E",
+          "nome": "Pedaleira traseira esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_TRAS_D",
+          "nome": "Pedaleira traseira direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESCAPE",
+          "nome": "Cano de escape",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PROT_ESCAPE",
+          "nome": "Protetor de escape",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "LANTERNA",
+          "nome": "Lanterna traseira",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_TE",
+          "nome": "Seta traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_TD",
+          "nome": "Seta traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_TRAS_E",
+          "nome": "Carenagem traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_TRAS_D",
+          "nome": "Carenagem traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RABETA",
+          "nome": "Rabeta",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PARABARRO",
+          "nome": "Para-barro",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "SUPORTE_PLACA",
+          "nome": "Suporte de placa",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ALCA_TRAS_E",
+          "nome": "Alça traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ALCA_TRAS_D",
+          "nome": "Alça traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RODA_DIANT",
+          "nome": "Roda dianteira",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "RODA_TRAS",
+          "nome": "Roda traseira",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "PNEU_DIANT",
+          "nome": "Pneu dianteiro",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PNEU_TRAS",
+          "nome": "Pneu traseiro",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fan160-2025",
+      "nome": "CG 160 Fan 2025",
+      "tipo": "esquema",
+      "vistas": [
+        {
+          "id": "esquerda",
+          "nome": "Esquerda",
+          "imagem": null
+        },
+        {
+          "id": "direita",
+          "nome": "Direita",
+          "imagem": null
+        },
+        {
+          "id": "frente",
+          "nome": "Frente",
+          "imagem": null
+        },
+        {
+          "id": "traseira",
+          "nome": "Traseira",
+          "imagem": null
+        },
+        {
+          "id": "superior",
+          "nome": "Superior",
+          "imagem": null
+        }
+      ],
+      "pecas": [
+        {
+          "codigo": "FAROL",
+          "nome": "Farol",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_DE",
+          "nome": "Seta dianteira esquerda",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_DD",
+          "nome": "Seta dianteira direita",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_DIANT",
+          "nome": "Carenagem dianteira (do farol)",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PARALAMA_DIANT",
+          "nome": "Paralama dianteiro",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "GUIDAO",
+          "nome": "Guidão",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RETRO_E",
+          "nome": "Retrovisor esquerdo",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RETRO_D",
+          "nome": "Retrovisor direito",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MANETE_FREIO",
+          "nome": "Manete de freio",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MANETE_EMBR",
+          "nome": "Manete de embreagem",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ACELERADOR",
+          "nome": "Acelerador (manopla)",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BOTOES_E",
+          "nome": "Botões do punho esquerdo",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BOTOES_D",
+          "nome": "Botões do punho direito",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "IGNICAO",
+          "nome": "Miolo de ignição",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PAINEL",
+          "nome": "Painel digital",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MACARRAO",
+          "nome": "Macarrão",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "TANQUE",
+          "nome": "Tanque",
+          "zona": "centro",
+          "zonaNome": "Tanque e banco",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BANCO",
+          "nome": "Banco",
+          "zona": "centro",
+          "zonaNome": "Tanque e banco",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ABA_TANQUE_E",
+          "nome": "Aba do tanque esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ABA_TANQUE_D",
+          "nome": "Aba do tanque direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_LAT_E",
+          "nome": "Tampa lateral esquerda (sob o banco)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_LAT_D",
+          "nome": "Tampa lateral direita (sob o banco)",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "TAMPA_MOTOR_E",
+          "nome": "Tampa lateral do motor esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "TAMPA_MOTOR_D",
+          "nome": "Tampa lateral do motor direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PESINHO",
+          "nome": "Pesinho (descanso lateral)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESTRIBO_E",
+          "nome": "Estribo esquerdo (suporte da pedaleira traseira)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESTRIBO_D",
+          "nome": "Estribo direito (suporte da pedaleira traseira)",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PEDAL_MARCHA",
+          "nome": "Pedal de marcha",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PEDAL_FREIO",
+          "nome": "Pedal de freio",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_DIANT_E",
+          "nome": "Pedaleira dianteira esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_DIANT_D",
+          "nome": "Pedaleira dianteira direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_TRAS_E",
+          "nome": "Pedaleira traseira esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_TRAS_D",
+          "nome": "Pedaleira traseira direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESCAPE",
+          "nome": "Cano de escape",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PROT_ESCAPE",
+          "nome": "Protetor de escape",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "LANTERNA",
+          "nome": "Lanterna traseira",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_TE",
+          "nome": "Seta traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_TD",
+          "nome": "Seta traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_TRAS_E",
+          "nome": "Carenagem traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_TRAS_D",
+          "nome": "Carenagem traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RABETA",
+          "nome": "Rabeta",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PARABARRO",
+          "nome": "Para-barro",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "SUPORTE_PLACA",
+          "nome": "Suporte de placa",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ALCA_TRAS_E",
+          "nome": "Alça traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ALCA_TRAS_D",
+          "nome": "Alça traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RODA_DIANT",
+          "nome": "Roda dianteira",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "RODA_TRAS",
+          "nome": "Roda traseira",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "PNEU_DIANT",
+          "nome": "Pneu dianteiro",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PNEU_TRAS",
+          "nome": "Pneu traseiro",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "start160-2025",
+      "nome": "CG 160 Start 2025",
+      "tipo": "foto",
+      "vistas": [
+        {
+          "id": "esquerda",
+          "nome": "Esquerda",
+          "imagem": "start160-2025/esquerda.webp"
+        },
+        {
+          "id": "direita",
+          "nome": "Direita",
+          "imagem": "start160-2025/direita.webp"
+        },
+        {
+          "id": "frente",
+          "nome": "Frente",
+          "imagem": "start160-2025/frente.webp"
+        },
+        {
+          "id": "traseira",
+          "nome": "Traseira",
+          "imagem": "start160-2025/traseira.webp"
+        },
+        {
+          "id": "guidao",
+          "nome": "Guidão",
+          "imagem": "start160-2025/guidao.webp"
+        },
+        {
+          "id": "superior",
+          "nome": "De cima",
+          "imagem": "start160-2025/superior.webp"
+        }
+      ],
+      "pecas": [
+        {
+          "codigo": "FAROL",
+          "nome": "Farol",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "SETA_DE",
+          "nome": "Seta dianteira esquerda",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "SETA_DD",
+          "nome": "Seta dianteira direita",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "CAR_DIANT",
+          "nome": "Carenagem dianteira (do farol)",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PARALAMA_DIANT",
+          "nome": "Paralama dianteiro",
+          "zona": "frente",
+          "zonaNome": "Frente",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "GUIDAO",
+          "nome": "Guidão",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RETRO_E",
+          "nome": "Retrovisor esquerdo",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RETRO_D",
+          "nome": "Retrovisor direito",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MANETE_FREIO",
+          "nome": "Manete de freio",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MANETE_EMBR",
+          "nome": "Manete de embreagem",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ACELERADOR",
+          "nome": "Acelerador (manopla)",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BOTOES_E",
+          "nome": "Botões do punho esquerdo",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BOTOES_D",
+          "nome": "Botões do punho direito",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "IGNICAO",
+          "nome": "Miolo de ignição",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PAINEL",
+          "nome": "Painel digital",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "MACARRAO",
+          "nome": "Macarrão",
+          "zona": "guidao",
+          "zonaNome": "Guidão e comandos",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "guidao"
+          ]
+        },
+        {
+          "codigo": "TANQUE",
+          "nome": "Tanque",
+          "zona": "centro",
+          "zonaNome": "Tanque e banco",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "BANCO",
+          "nome": "Banco",
+          "zona": "centro",
+          "zonaNome": "Tanque e banco",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente",
+            "traseira",
+            "guidao",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ABA_TANQUE_E",
+          "nome": "Aba do tanque esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ABA_TANQUE_D",
+          "nome": "Aba do tanque direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_LAT_E",
+          "nome": "Tampa lateral esquerda (sob o banco)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda"
+          ]
+        },
+        {
+          "codigo": "CAR_LAT_D",
+          "nome": "Tampa lateral direita (sob o banco)",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita"
+          ]
+        },
+        {
+          "codigo": "TAMPA_MOTOR_E",
+          "nome": "Tampa lateral do motor esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda"
+          ]
+        },
+        {
+          "codigo": "TAMPA_MOTOR_D",
+          "nome": "Tampa lateral do motor direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita"
+          ]
+        },
+        {
+          "codigo": "PESINHO",
+          "nome": "Pesinho (descanso lateral)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ESTRIBO_E",
+          "nome": "Estribo esquerdo (suporte da pedaleira traseira)",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda"
+          ]
+        },
+        {
+          "codigo": "ESTRIBO_D",
+          "nome": "Estribo direito (suporte da pedaleira traseira)",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita"
+          ]
+        },
+        {
+          "codigo": "PEDAL_MARCHA",
+          "nome": "Pedal de marcha",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PEDAL_FREIO",
+          "nome": "Pedal de freio",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PED_DIANT_E",
+          "nome": "Pedaleira dianteira esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_DIANT_D",
+          "nome": "Pedaleira dianteira direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PED_TRAS_E",
+          "nome": "Pedaleira traseira esquerda",
+          "zona": "esquerda",
+          "zonaNome": "Lado esquerdo",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PED_TRAS_D",
+          "nome": "Pedaleira traseira direita",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita"
+          ]
+        },
+        {
+          "codigo": "ESCAPE",
+          "nome": "Cano de escape",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "PROT_ESCAPE",
+          "nome": "Protetor de escape",
+          "zona": "direita",
+          "zonaNome": "Lado direito",
+          "lado": "D",
+          "vistas": [
+            "direita"
+          ]
+        },
+        {
+          "codigo": "LANTERNA",
+          "nome": "Lanterna traseira",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "SETA_TE",
+          "nome": "Seta traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "SETA_TD",
+          "nome": "Seta traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_TRAS_E",
+          "nome": "Carenagem traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "CAR_TRAS_D",
+          "nome": "Carenagem traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "traseira"
+          ]
+        },
+        {
+          "codigo": "RABETA",
+          "nome": "Rabeta",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "PARABARRO",
+          "nome": "Para-barro",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita"
+          ]
+        },
+        {
+          "codigo": "SUPORTE_PLACA",
+          "nome": "Suporte de placa",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ALCA_TRAS_E",
+          "nome": "Alça traseira esquerda",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "E",
+          "vistas": [
+            "esquerda",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "ALCA_TRAS_D",
+          "nome": "Alça traseira direita",
+          "zona": "traseira",
+          "zonaNome": "Traseira",
+          "lado": "D",
+          "vistas": [
+            "direita",
+            "frente",
+            "traseira",
+            "superior"
+          ]
+        },
+        {
+          "codigo": "RODA_DIANT",
+          "nome": "Roda dianteira",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita"
+          ]
+        },
+        {
+          "codigo": "RODA_TRAS",
+          "nome": "Roda traseira",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita"
+          ]
+        },
+        {
+          "codigo": "PNEU_DIANT",
+          "nome": "Pneu dianteiro",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "frente"
+          ]
+        },
+        {
+          "codigo": "PNEU_TRAS",
+          "nome": "Pneu traseiro",
+          "zona": "rodas",
+          "zonaNome": "Rodas e pneus",
+          "lado": "C",
+          "vistas": [
+            "esquerda",
+            "direita",
+            "traseira"
+          ]
+        }
+      ]
+    }
+  ]
+}
