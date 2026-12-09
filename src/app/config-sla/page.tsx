@@ -14,6 +14,18 @@ import { useTriagens, salvarConfigSla, recarregarTriagens, fmtDataHora } from '@
 
 const semAssinatura = () => () => {}
 
+// Faixas do SLA médio: digitadas em dias + horas, gravadas em horas (máximo 30 dias)
+const MEDIA_MAX_DIAS = 30
+const MEDIA_MAX_HORAS = MEDIA_MAX_DIAS * 24
+const diasDe = (h: number) => String(Math.floor(h / 24))
+const horasDe = (h: number) => String(Math.round(h % 24))
+// '' ou fora do formato (inteiro, dentro do limite) → NaN
+function inteiro(v: string, max: number): number {
+  if (!/^\d+$/.test(v.trim())) return NaN
+  const n = Number(v)
+  return n <= max ? n : NaN
+}
+
 export default function ConfigSlaPage() {
   // null no servidor; no navegador lê o mc_user
   const master = useSyncExternalStore(semAssinatura, () => ehMaster(), () => null)
@@ -22,32 +34,56 @@ export default function ConfigSlaPage() {
   const [prazoEd, setPrazo] = useState<string | null>(null)
   const [avisoEd, setAviso] = useState<string | null>(null)
   const [limiteEd, setLimite] = useState<string | null>(null)
+  const [amDiasEd, setAmDias] = useState<string | null>(null)
+  const [amHorasEd, setAmHoras] = useState<string | null>(null)
+  const [vmDiasEd, setVmDias] = useState<string | null>(null)
+  const [vmHorasEd, setVmHoras] = useState<string | null>(null)
   const prazo = prazoEd ?? String(config.prazoHoras)
   const aviso = avisoEd ?? String(config.avisoHoras)
   const limite = limiteEd ?? String(config.limiteKm)
+  const amDias = amDiasEd ?? diasDe(config.mediaAmareloHoras)
+  const amHoras = amHorasEd ?? horasDe(config.mediaAmareloHoras)
+  const vmDias = vmDiasEd ?? diasDe(config.mediaVermelhoHoras)
+  const vmHoras = vmHorasEd ?? horasDe(config.mediaVermelhoHoras)
   const [salvando, setSalvando] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
 
   const prazoN = Number(prazo.replace(',', '.'))
   const avisoN = Number(aviso.replace(',', '.'))
   const limiteN = Number(limite.replace(/\D/g, ''))
+  const mAmareloN = inteiro(amDias, MEDIA_MAX_DIAS) * 24 + inteiro(amHoras, 23)
+  const mVermelhoN = inteiro(vmDias, MEDIA_MAX_DIAS) * 24 + inteiro(vmHoras, 23)
   const erro =
     prazo === '' || !(prazoN > 0) ? 'Informe um prazo maior que zero.'
     : aviso === '' || !(avisoN >= 0) ? 'Informe o aviso amarelo (zero ou mais).'
     : avisoN >= prazoN ? 'O aviso amarelo precisa ser menor que o prazo.'
     : limite === '' || !(limiteN > 0) ? 'Informe o limite de KM (maior que zero).'
+    : Number.isNaN(mAmareloN) || Number.isNaN(mVermelhoN) ? `Nas faixas da média, use dias de 0 a ${MEDIA_MAX_DIAS} e horas de 0 a 23.`
+    : !(mAmareloN > 0) ? 'A média amarela precisa ser maior que zero.'
+    : !(mVermelhoN > mAmareloN) ? 'A média vermelha precisa ser maior que a amarela.'
+    : mVermelhoN > MEDIA_MAX_HORAS ? `A média vermelha pode ser no máximo ${MEDIA_MAX_DIAS} dias.`
     : null
-  const mudou = carregado && (prazoN !== config.prazoHoras || avisoN !== config.avisoHoras || limiteN !== config.limiteKm)
+  const mudou = carregado && (
+    prazoN !== config.prazoHoras || avisoN !== config.avisoHoras || limiteN !== config.limiteKm ||
+    mAmareloN !== config.mediaAmareloHoras || mVermelhoN !== config.mediaVermelhoHoras
+  )
 
   async function salvar() {
     if (erro || salvando) return
     setSalvando(true)
     setMsg(null)
     try {
-      await salvarConfigSla(prazoN, avisoN, limiteN)
+      await salvarConfigSla({
+        prazoHoras: prazoN, avisoHoras: avisoN, limiteKm: limiteN,
+        mediaAmareloHoras: mAmareloN, mediaVermelhoHoras: mVermelhoN,
+      })
       setPrazo(null)
       setAviso(null)
       setLimite(null)
+      setAmDias(null)
+      setAmHoras(null)
+      setVmDias(null)
+      setVmHoras(null)
       setMsg({ ok: true, texto: 'Configuração salva.' })
     } catch {
       setMsg({ ok: false, texto: 'Não foi possível salvar. Tente de novo.' })
@@ -130,6 +166,27 @@ export default function ConfigSlaPage() {
                   onChange={(e) => { setLimite(e.target.value); setMsg(null) }} className={campo} />
               </label>
 
+              <div className="border-t border-[#E2E4F0] pt-5 space-y-5">
+                <div>
+                  <p className="text-sm font-semibold">SLA médio da unidade</p>
+                  <p className="text-xs text-muted-foreground">
+                    Cor do quadro &quot;SLA médio&quot; (tempo médio das motos em retorno de locação). Abaixo do amarelo fica verde.
+                  </p>
+                </div>
+                <FaixaMedia
+                  titulo="Média em atenção (amarelo) a partir de"
+                  dias={amDias} horas={amHoras} campo={campo}
+                  onDias={(v) => { setAmDias(v); setMsg(null) }}
+                  onHoras={(v) => { setAmHoras(v); setMsg(null) }}
+                />
+                <FaixaMedia
+                  titulo="Média ruim (vermelho) a partir de"
+                  dias={vmDias} horas={vmHoras} campo={campo}
+                  onDias={(v) => { setVmDias(v); setMsg(null) }}
+                  onHoras={(v) => { setVmHoras(v); setMsg(null) }}
+                />
+              </div>
+
               <p className="text-xs text-muted-foreground">
                 Triagens já iniciadas continuam com o prazo que tinham. A mudança de prazo vale para as próximas.
                 {config.alteradoEm && <> Última alteração: {fmtDataHora(config.alteradoEm)}.</>}
@@ -153,6 +210,29 @@ export default function ConfigSlaPage() {
             </>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+function FaixaMedia({ titulo, dias, horas, campo, onDias, onHoras }: {
+  titulo: string; dias: string; horas: string; campo: string
+  onDias: (v: string) => void; onHoras: (v: string) => void
+}) {
+  return (
+    <div>
+      <span className="text-sm font-semibold">{titulo}</span>
+      <div className="mt-1.5 grid grid-cols-2 gap-3">
+        <label className="block">
+          <input type="number" inputMode="numeric" min={0} max={MEDIA_MAX_DIAS} step={1} value={dias}
+            onChange={(e) => onDias(e.target.value)} className={campo} aria-label={`${titulo}: dias`} />
+          <span className="block text-xs text-muted-foreground mt-1">dias</span>
+        </label>
+        <label className="block">
+          <input type="number" inputMode="numeric" min={0} max={23} step={1} value={horas}
+            onChange={(e) => onHoras(e.target.value)} className={campo} aria-label={`${titulo}: horas`} />
+          <span className="block text-xs text-muted-foreground mt-1">horas</span>
+        </label>
       </div>
     </div>
   )

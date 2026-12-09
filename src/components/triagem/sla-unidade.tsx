@@ -24,7 +24,7 @@ export function SlaUnidade({ variante = 'claro', className }: { variante?: 'clar
 
   const valor = qtd ? fmtDuracao(mediaMs) : '—'
   const dica = qtd
-    ? `Tempo médio de ${qtd} ${qtd === 1 ? 'moto' : 'motos'} em retorno de locação (prazo de ${config.prazoHoras} h)`
+    ? `Tempo médio de ${qtd} ${qtd === 1 ? 'moto' : 'motos'} em retorno de locação (amarelo a partir de ${fmtDuracao(config.mediaAmareloHoras * 3600000)}, vermelho a partir de ${fmtDuracao(config.mediaVermelhoHoras * 3600000)})`
     : 'Nenhuma moto em retorno de locação'
 
   if (variante === 'escuro') {

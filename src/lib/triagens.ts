@@ -62,11 +62,19 @@ export type TriagemDetalhe = Triagem & {
   historico: EventoHistorico[]
 }
 
-// Prazo do SLA, aviso amarelo e limite de aumento de KM na aprovação da triagem —
+// Prazo do SLA, aviso amarelo, limite de aumento de KM na aprovação da triagem e
+// faixas do SLA médio da unidade (amarelo / vermelho a partir de X horas) —
 // configurados pelo MASTER (tabela config_sla do Bubble, vem junto no
-// base-triagens-listar). Sem configuração: 24 h, 4 h e 5.000 km.
-export type ConfigSla = { prazoHoras: number; avisoHoras: number; limiteKm: number; alteradoEm?: string }
-export const CONFIG_SLA_PADRAO: ConfigSla = { prazoHoras: 24, avisoHoras: 4, limiteKm: 5000 }
+// base-triagens-listar). Sem configuração: 24 h, 4 h, 5.000 km e média 20 h / 24 h.
+export type ConfigSla = {
+  prazoHoras: number
+  avisoHoras: number
+  limiteKm: number
+  mediaAmareloHoras: number
+  mediaVermelhoHoras: number
+  alteradoEm?: string
+}
+export const CONFIG_SLA_PADRAO: ConfigSla = { prazoHoras: 24, avisoHoras: 4, limiteKm: 5000, mediaAmareloHoras: 20, mediaVermelhoHoras: 24 }
 const HORA_MS = 60 * 60 * 1000
 let configSla: ConfigSla = CONFIG_SLA_PADRAO
 // Sobe a cada gravação: uma listagem que saiu antes de salvar não traz o valor antigo de volta
@@ -76,11 +84,18 @@ function lerConfigSla(c: Obj | undefined): ConfigSla {
   const prazo = Number(c?.prazo_horas)
   const aviso = Number(c?.aviso_horas)
   const limite = Number(c?.limite_km)
+  const mAmarelo = Number(c?.media_amarelo_horas)
+  const mVermelho = Number(c?.media_vermelho_horas)
   if (!(prazo > 0)) return CONFIG_SLA_PADRAO
+  const avisoHoras = aviso >= 0 && aviso < prazo ? aviso : Math.min(CONFIG_SLA_PADRAO.avisoHoras, prazo / 2)
+  // Faixas da média ainda não salvas: seguem o prazo e o aviso (como era antes)
+  const mediaOk = mAmarelo > 0 && mVermelho > mAmarelo && mVermelho <= 720
   return {
     prazoHoras: prazo,
-    avisoHoras: aviso >= 0 && aviso < prazo ? aviso : Math.min(CONFIG_SLA_PADRAO.avisoHoras, prazo / 2),
+    avisoHoras,
     limiteKm: limite > 0 ? limite : CONFIG_SLA_PADRAO.limiteKm,
+    mediaAmareloHoras: mediaOk ? mAmarelo : prazo - avisoHoras,
+    mediaVermelhoHoras: mediaOk ? mVermelho : prazo,
     alteradoEm: iso(c?.alterado_em),
   }
 }
@@ -349,14 +364,17 @@ export function useTriagensAguardando(): number {
 // Tempo médio das motos que estão agora em RETORNO DE LOCAÇÃO nas unidades
 // ativas (ADMIN: todas as selecionadas juntas). Cada moto conta pela regra do
 // SLA: até agora, ou até a conclusão quando já aguarda aprovação.
+// Cor pelas faixas da configuração: amarelo / vermelho a partir de X horas de média.
 export type SlaUnidade = { qtd: number; mediaMs: number; cor: InfoSla['cor'] }
 
 export function calcularSlaUnidade(retorno: Triagem[], agora = Date.now()): SlaUnidade {
   if (retorno.length === 0) return { qtd: 0, mediaMs: 0, cor: 'verde' }
   const soma = retorno.reduce((s, t) => s + calcularSla(t, agora).aguardandoMs, 0)
   const mediaMs = soma / retorno.length
-  const restante = configSla.prazoHoras * HORA_MS - mediaMs
-  return { qtd: retorno.length, mediaMs, cor: restante < 0 ? 'vermelho' : restante <= configSla.avisoHoras * HORA_MS ? 'amarelo' : 'verde' }
+  const cor = mediaMs >= configSla.mediaVermelhoHoras * HORA_MS ? 'vermelho'
+    : mediaMs >= configSla.mediaAmareloHoras * HORA_MS ? 'amarelo'
+    : 'verde'
+  return { qtd: retorno.length, mediaMs, cor }
 }
 
 export function useSlaUnidade(): SlaUnidade & { carregado: boolean; config: ConfigSla } {
@@ -371,15 +389,20 @@ export function useSlaUnidade(): SlaUnidade & { carregado: boolean; config: Conf
 
 // ---------- configuração do SLA (só MASTER) ----------
 
-// Grava prazo, aviso amarelo e limite de KM (vale para todas as unidades). O Bubble só
-// grava se o usuário for MASTER e os valores forem válidos (prazo > 0, 0 ≤ aviso < prazo, limite > 0).
-export async function salvarConfigSla(prazoHoras: number, avisoHoras: number, limiteKm: number): Promise<ConfigSla> {
+// Grava prazo, aviso amarelo, limite de KM e faixas da média (vale para todas as unidades).
+// O Bubble só grava se o usuário for MASTER e os valores forem válidos
+// (prazo > 0, 0 ≤ aviso < prazo, limite > 0, 0 < média amarelo < média vermelho).
+export type NovaConfigSla = Omit<ConfigSla, 'alteradoEm'>
+
+export async function salvarConfigSla(c: NovaConfigSla): Promise<ConfigSla> {
   const { id: usuarioBase } = usuarioAtual()
   const data = await chamarBubble('base-config-sla-salvar', {
     usuario_base: usuarioBase,
-    prazo_horas: prazoHoras,
-    aviso_horas: avisoHoras,
-    limite_km: limiteKm,
+    prazo_horas: c.prazoHoras,
+    aviso_horas: c.avisoHoras,
+    limite_km: c.limiteKm,
+    media_amarelo_horas: c.mediaAmareloHoras,
+    media_vermelho_horas: c.mediaVermelhoHoras,
   })
   const r = data?.response ?? {}
   if (!(r.ok === true || r.ok === 'yes')) throw new Error('A configuração não foi gravada')
@@ -387,7 +410,7 @@ export async function salvarConfigSla(prazoHoras: number, avisoHoras: number, li
   // Sem a configuração na resposta: vale o que acabou de ser enviado
   configSla = Number(r.config?.prazo_horas) > 0
     ? lerConfigSla(r.config)
-    : { prazoHoras, avisoHoras, limiteKm, alteradoEm: new Date().toISOString() }
+    : { ...c, alteradoEm: new Date().toISOString() }
   definir({ config: configSla })
   recarregarTriagens()
   return configSla
