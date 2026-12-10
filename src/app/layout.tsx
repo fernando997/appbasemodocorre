@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Poppins, Geist_Mono } from "next/font/google";
 import { ConditionalShell } from "@/components/layout/conditional-shell";
+import { Atualizador } from "@/components/layout/atualizador";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -37,6 +38,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="h-full bg-[#EEF0F8]" suppressHydrationWarning>
+        <Atualizador />
         <ConditionalShell>{children}</ConditionalShell>
       </body>
     </html>

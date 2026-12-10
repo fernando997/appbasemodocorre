@@ -43,7 +43,8 @@ export type Triagem = {
   modelo: string // código do componente: start160-2025, fan160-2024, fan160-2025
   base: string
   entradaRetorno: string // ISO — início do SLA
-  slaLimite?: string // ISO — limite gravado ao iniciar (prazo configurado naquele momento)
+  slaLimite?: string // ISO — limite gravado ao iniciar (prazo configurado naquele momento), empurrado a cada reprovação
+  pausaMs?: number // tempo que a triagem ficou esperando aprovação antes de ser reprovada (não conta no SLA)
   status: StatusTriagem
   operadorId?: string
   operador?: string
@@ -164,6 +165,7 @@ function montarTriagem(t: Obj, nomesBase: Map<string, string>, nomesUsuario: Map
     base: nomesBase.get(t.unidade) ?? '-',
     entradaRetorno: iso(t.sla_inicio) ?? iso(t['Created Date']) ?? new Date().toISOString(),
     slaLimite: iso(t.sla_limite),
+    pausaMs: Number(t.pausa_segundos) > 0 ? Number(t.pausa_segundos) * 1000 : undefined,
     status: (t.status ?? 'NOVA') as StatusTriagem,
     operadorId: t.operador || undefined,
     operador: t.operador ? nomesUsuario.get(t.operador) ?? '—' : undefined,
@@ -216,11 +218,13 @@ export type InfoSla = {
 }
 
 // fim = concluidaEm quando a triagem já foi gravada; senão, agora.
-// Reprovada (AGUARDANDO EDIÇÃO) continua contando — regra a definir no escopo.
+// Reprovada (AGUARDANDO EDIÇÃO) continua de onde parou: o tempo em que ficou
+// esperando aprovação não conta. Na reprovação o Bubble empurra o limite por
+// esse tempo e soma em pausa_segundos (descontado do tempo aguardando).
 // Limite: o gravado na triagem (prazo da época em que foi iniciada); moto ainda
 // sem triagem usa o prazo configurado agora.
 export function calcularSla(
-  t: Pick<Triagem, 'entradaRetorno' | 'concluidaEm' | 'status'> & { slaLimite?: string },
+  t: Pick<Triagem, 'entradaRetorno' | 'concluidaEm' | 'status' | 'pausaMs'> & { slaLimite?: string },
   agora = Date.now(),
 ): InfoSla {
   const inicio = new Date(t.entradaRetorno).getTime()
@@ -234,7 +238,7 @@ export function calcularSla(
     cor: estourado ? 'vermelho' : restante <= configSla.avisoHoras * HORA_MS ? 'amarelo' : 'verde',
     estourado,
     restanteMs: restante,
-    aguardandoMs: fimContagem - inicio,
+    aguardandoMs: Math.max(0, fimContagem - inicio - (t.pausaMs ?? 0)),
   }
 }
 
