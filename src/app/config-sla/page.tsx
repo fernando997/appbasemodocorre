@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { ehMaster } from '@/lib/permissoes'
 import { useTriagens, salvarConfigSla, recarregarTriagens, fmtDataHora } from '@/lib/triagens'
 
-// Configuração do SLA da triagem de retorno — só o MASTER.
+// Configurações gerais — só o MASTER. Por enquanto: SLA da triagem de retorno e SLA da recolha.
 // Um valor para todas as unidades. Vale para as próximas triagens iniciadas;
 // as já iniciadas continuam com o limite gravado nelas.
 // Também guarda o limite de aumento de KM aceito na aprovação da triagem.
@@ -38,6 +38,12 @@ export default function ConfigSlaPage() {
   const [amHorasEd, setAmHoras] = useState<string | null>(null)
   const [vmDiasEd, setVmDias] = useState<string | null>(null)
   const [vmHorasEd, setVmHoras] = useState<string | null>(null)
+  const [rPrazoEd, setRPrazo] = useState<string | null>(null)
+  const [rAvisoEd, setRAviso] = useState<string | null>(null)
+  const [rAmDiasEd, setRAmDias] = useState<string | null>(null)
+  const [rAmHorasEd, setRAmHoras] = useState<string | null>(null)
+  const [rVmDiasEd, setRVmDias] = useState<string | null>(null)
+  const [rVmHorasEd, setRVmHoras] = useState<string | null>(null)
   const prazo = prazoEd ?? String(config.prazoHoras)
   const aviso = avisoEd ?? String(config.avisoHoras)
   const limite = limiteEd ?? String(config.limiteKm)
@@ -45,6 +51,12 @@ export default function ConfigSlaPage() {
   const amHoras = amHorasEd ?? horasDe(config.mediaAmareloHoras)
   const vmDias = vmDiasEd ?? diasDe(config.mediaVermelhoHoras)
   const vmHoras = vmHorasEd ?? horasDe(config.mediaVermelhoHoras)
+  const rPrazo = rPrazoEd ?? String(config.recolhaPrazoHoras)
+  const rAviso = rAvisoEd ?? String(config.recolhaAvisoHoras)
+  const rAmDias = rAmDiasEd ?? diasDe(config.recolhaMediaAmareloHoras)
+  const rAmHoras = rAmHorasEd ?? horasDe(config.recolhaMediaAmareloHoras)
+  const rVmDias = rVmDiasEd ?? diasDe(config.recolhaMediaVermelhoHoras)
+  const rVmHoras = rVmHorasEd ?? horasDe(config.recolhaMediaVermelhoHoras)
   const [salvando, setSalvando] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
 
@@ -53,6 +65,10 @@ export default function ConfigSlaPage() {
   const limiteN = Number(limite.replace(/\D/g, ''))
   const mAmareloN = inteiro(amDias, MEDIA_MAX_DIAS) * 24 + inteiro(amHoras, 23)
   const mVermelhoN = inteiro(vmDias, MEDIA_MAX_DIAS) * 24 + inteiro(vmHoras, 23)
+  const rPrazoN = Number(rPrazo.replace(',', '.'))
+  const rAvisoN = Number(rAviso.replace(',', '.'))
+  const rmAmareloN = inteiro(rAmDias, MEDIA_MAX_DIAS) * 24 + inteiro(rAmHoras, 23)
+  const rmVermelhoN = inteiro(rVmDias, MEDIA_MAX_DIAS) * 24 + inteiro(rVmHoras, 23)
   const erro =
     prazo === '' || !(prazoN > 0) ? 'Informe um prazo maior que zero.'
     : aviso === '' || !(avisoN >= 0) ? 'Informe o aviso amarelo (zero ou mais).'
@@ -62,10 +78,19 @@ export default function ConfigSlaPage() {
     : !(mAmareloN > 0) ? 'A média amarela precisa ser maior que zero.'
     : !(mVermelhoN > mAmareloN) ? 'A média vermelha precisa ser maior que a amarela.'
     : mVermelhoN > MEDIA_MAX_HORAS ? `A média vermelha pode ser no máximo ${MEDIA_MAX_DIAS} dias.`
+    : rPrazo === '' || !(rPrazoN > 0) ? 'Informe um prazo da recolha maior que zero.'
+    : rAviso === '' || !(rAvisoN >= 0) ? 'Informe o aviso amarelo da recolha (zero ou mais).'
+    : rAvisoN >= rPrazoN ? 'O aviso amarelo da recolha precisa ser menor que o prazo.'
+    : Number.isNaN(rmAmareloN) || Number.isNaN(rmVermelhoN) ? `Nas faixas da média da recolha, use dias de 0 a ${MEDIA_MAX_DIAS} e horas de 0 a 23.`
+    : !(rmAmareloN > 0) ? 'A média amarela da recolha precisa ser maior que zero.'
+    : !(rmVermelhoN > rmAmareloN) ? 'A média vermelha da recolha precisa ser maior que a amarela.'
+    : rmVermelhoN > MEDIA_MAX_HORAS ? `A média vermelha da recolha pode ser no máximo ${MEDIA_MAX_DIAS} dias.`
     : null
   const mudou = carregado && (
     prazoN !== config.prazoHoras || avisoN !== config.avisoHoras || limiteN !== config.limiteKm ||
-    mAmareloN !== config.mediaAmareloHoras || mVermelhoN !== config.mediaVermelhoHoras
+    mAmareloN !== config.mediaAmareloHoras || mVermelhoN !== config.mediaVermelhoHoras ||
+    rPrazoN !== config.recolhaPrazoHoras || rAvisoN !== config.recolhaAvisoHoras ||
+    rmAmareloN !== config.recolhaMediaAmareloHoras || rmVermelhoN !== config.recolhaMediaVermelhoHoras
   )
 
   async function salvar() {
@@ -76,6 +101,8 @@ export default function ConfigSlaPage() {
       await salvarConfigSla({
         prazoHoras: prazoN, avisoHoras: avisoN, limiteKm: limiteN,
         mediaAmareloHoras: mAmareloN, mediaVermelhoHoras: mVermelhoN,
+        recolhaPrazoHoras: rPrazoN, recolhaAvisoHoras: rAvisoN,
+        recolhaMediaAmareloHoras: rmAmareloN, recolhaMediaVermelhoHoras: rmVermelhoN,
       })
       setPrazo(null)
       setAviso(null)
@@ -84,6 +111,12 @@ export default function ConfigSlaPage() {
       setAmHoras(null)
       setVmDias(null)
       setVmHoras(null)
+      setRPrazo(null)
+      setRAviso(null)
+      setRAmDias(null)
+      setRAmHoras(null)
+      setRVmDias(null)
+      setRVmHoras(null)
       setMsg({ ok: true, texto: 'Configuração salva.' })
     } catch {
       setMsg({ ok: false, texto: 'Não foi possível salvar. Tente de novo.' })
@@ -97,12 +130,12 @@ export default function ConfigSlaPage() {
   if (!master) {
     return (
       <div className="min-h-full bg-[#EEF0F8]">
-        <PageHeader title="Configurar SLA" icon={<Timer className="w-5 h-5 text-white" />} />
+        <PageHeader title="Configurações" icon={<Timer className="w-5 h-5 text-white" />} />
         <div className="p-5 sm:p-8">
           <div className="max-w-md mx-auto bg-white rounded-2xl p-8 text-center shadow-[0_2px_12px_rgba(99,102,241,0.08)]">
             <Lock className="w-8 h-8 mx-auto text-muted-foreground" />
             <p className="mt-3 font-semibold">Sem acesso</p>
-            <p className="text-sm text-muted-foreground mt-1">Só o perfil MASTER configura o SLA.</p>
+            <p className="text-sm text-muted-foreground mt-1">Só o perfil MASTER acessa as configurações.</p>
           </div>
         </div>
       </div>
@@ -114,8 +147,8 @@ export default function ConfigSlaPage() {
   return (
     <div className="min-h-full bg-[#EEF0F8]">
       <PageHeader
-        title="Configurar SLA"
-        description="Prazo da triagem de retorno · vale para todas as unidades"
+        title="Configurações"
+        description="Vale para todas as unidades"
         icon={<Timer className="w-5 h-5 text-white" />}
       />
       <div className="p-5 sm:p-8">
@@ -128,7 +161,7 @@ export default function ConfigSlaPage() {
             // Sem a configuração do Bubble não mostra o padrão como se fosse o valor atual
             <div className="py-6 text-center space-y-3">
               <AlertCircle className="w-8 h-8 mx-auto text-red-500" />
-              <p className="text-sm text-red-600">Não foi possível carregar a configuração atual do SLA.</p>
+              <p className="text-sm text-red-600">Não foi possível carregar as configurações atuais.</p>
               <button
                 onClick={recarregarTriagens}
                 disabled={carregando}
@@ -184,6 +217,46 @@ export default function ConfigSlaPage() {
                   dias={vmDias} horas={vmHoras} campo={campo}
                   onDias={(v) => { setVmDias(v); setMsg(null) }}
                   onHoras={(v) => { setVmHoras(v); setMsg(null) }}
+                />
+              </div>
+
+              <div className="border-t border-[#E2E4F0] pt-5 space-y-5">
+                <div>
+                  <p className="text-sm font-semibold">SLA da recolha</p>
+                  <p className="text-xs text-muted-foreground">
+                    Tempo entre a confirmação da recolha e a vistoria de devolução.
+                  </p>
+                </div>
+                <label className="block">
+                  <span className="text-sm font-semibold">Prazo (horas)</span>
+                  <input type="number" inputMode="decimal" min={1} step="any" value={rPrazo}
+                    onChange={(e) => { setRPrazo(e.target.value); setMsg(null) }} className={cn(campo, 'mt-1.5')} />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-semibold">Aviso amarelo (horas antes do fim)</span>
+                  <span className="block text-xs text-muted-foreground mb-1.5">
+                    Quando faltar esse tempo ou menos, o SLA da recolha fica amarelo.
+                  </span>
+                  <input type="number" inputMode="decimal" min={0} step="any" value={rAviso}
+                    onChange={(e) => { setRAviso(e.target.value); setMsg(null) }} className={campo} />
+                </label>
+                <div>
+                  <p className="text-sm font-semibold">SLA médio da recolha</p>
+                  <p className="text-xs text-muted-foreground">
+                    Cor do quadro &quot;SLA médio recolha&quot; em Ocorrências (tempo médio das recolhas com vistoria pendente). Abaixo do amarelo fica verde.
+                  </p>
+                </div>
+                <FaixaMedia
+                  titulo="Média da recolha em atenção (amarelo) a partir de"
+                  dias={rAmDias} horas={rAmHoras} campo={campo}
+                  onDias={(v) => { setRAmDias(v); setMsg(null) }}
+                  onHoras={(v) => { setRAmHoras(v); setMsg(null) }}
+                />
+                <FaixaMedia
+                  titulo="Média da recolha ruim (vermelho) a partir de"
+                  dias={rVmDias} horas={rVmHoras} campo={campo}
+                  onDias={(v) => { setRVmDias(v); setMsg(null) }}
+                  onHoras={(v) => { setRVmHoras(v); setMsg(null) }}
                 />
               </div>
 

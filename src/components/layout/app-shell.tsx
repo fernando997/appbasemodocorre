@@ -24,7 +24,7 @@ const navItems = [
   { href: '/contratos-pendentes', label: 'Contratos', labelMobile: 'Contr.', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', labelMobile: 'Compra', icon: ShoppingCart },
   { href: '/argus', label: 'Argus', labelMobile: 'Argus', icon: Bot },
-  { href: '/config-sla', label: 'Configurar SLA', labelMobile: 'SLA', icon: Timer },
+  { href: '/config-sla', label: 'Configurações', labelMobile: 'Config.', icon: Timer },
 ]
 
 type Plataforma = 'ios' | 'android' | 'outro'

@@ -67,15 +67,24 @@ export type TriagemDetalhe = Triagem & {
 // faixas do SLA médio da unidade (amarelo / vermelho a partir de X horas) —
 // configurados pelo MASTER (tabela config_sla do Bubble, vem junto no
 // base-triagens-listar). Sem configuração: 24 h, 4 h, 5.000 km e média 20 h / 24 h.
+// Também guarda o SLA da recolha (da confirmação da recolha até a vistoria de
+// devolução) e as faixas da média dele — sem configuração: 24 h, aviso 4 h, média 20 h / 24 h.
 export type ConfigSla = {
   prazoHoras: number
   avisoHoras: number
   limiteKm: number
   mediaAmareloHoras: number
   mediaVermelhoHoras: number
+  recolhaPrazoHoras: number
+  recolhaAvisoHoras: number
+  recolhaMediaAmareloHoras: number
+  recolhaMediaVermelhoHoras: number
   alteradoEm?: string
 }
-export const CONFIG_SLA_PADRAO: ConfigSla = { prazoHoras: 24, avisoHoras: 4, limiteKm: 5000, mediaAmareloHoras: 20, mediaVermelhoHoras: 24 }
+export const CONFIG_SLA_PADRAO: ConfigSla = {
+  prazoHoras: 24, avisoHoras: 4, limiteKm: 5000, mediaAmareloHoras: 20, mediaVermelhoHoras: 24,
+  recolhaPrazoHoras: 24, recolhaAvisoHoras: 4, recolhaMediaAmareloHoras: 20, recolhaMediaVermelhoHoras: 24,
+}
 const HORA_MS = 60 * 60 * 1000
 let configSla: ConfigSla = CONFIG_SLA_PADRAO
 // Sobe a cada gravação: uma listagem que saiu antes de salvar não traz o valor antigo de volta
@@ -87,6 +96,10 @@ function lerConfigSla(c: Obj | undefined): ConfigSla {
   const limite = Number(c?.limite_km)
   const mAmarelo = Number(c?.media_amarelo_horas)
   const mVermelho = Number(c?.media_vermelho_horas)
+  const rPrazo = Number(c?.recolha_prazo_horas)
+  const rAviso = Number(c?.recolha_aviso_horas)
+  const rmAmarelo = Number(c?.recolha_media_amarelo_horas)
+  const rmVermelho = Number(c?.recolha_media_vermelho_horas)
   if (!(prazo > 0)) return CONFIG_SLA_PADRAO
   const avisoHoras = aviso >= 0 && aviso < prazo ? aviso : Math.min(CONFIG_SLA_PADRAO.avisoHoras, prazo / 2)
   // Faixas da média ainda não salvas: seguem o prazo e o aviso (como era antes)
@@ -97,6 +110,13 @@ function lerConfigSla(c: Obj | undefined): ConfigSla {
     limiteKm: limite > 0 ? limite : CONFIG_SLA_PADRAO.limiteKm,
     mediaAmareloHoras: mediaOk ? mAmarelo : prazo - avisoHoras,
     mediaVermelhoHoras: mediaOk ? mVermelho : prazo,
+    // SLA da recolha ainda não salvo: padrão
+    recolhaPrazoHoras: rPrazo > 0 ? rPrazo : CONFIG_SLA_PADRAO.recolhaPrazoHoras,
+    recolhaAvisoHoras: rPrazo > 0 && rAviso >= 0 && rAviso < rPrazo ? rAviso
+      : Math.min(CONFIG_SLA_PADRAO.recolhaAvisoHoras, (rPrazo > 0 ? rPrazo : CONFIG_SLA_PADRAO.recolhaPrazoHoras) / 2),
+    ...(rmAmarelo > 0 && rmVermelho > rmAmarelo && rmVermelho <= 720
+      ? { recolhaMediaAmareloHoras: rmAmarelo, recolhaMediaVermelhoHoras: rmVermelho }
+      : { recolhaMediaAmareloHoras: CONFIG_SLA_PADRAO.recolhaMediaAmareloHoras, recolhaMediaVermelhoHoras: CONFIG_SLA_PADRAO.recolhaMediaVermelhoHoras }),
     alteradoEm: iso(c?.alterado_em),
   }
 }
@@ -393,9 +413,10 @@ export function useSlaUnidade(): SlaUnidade & { carregado: boolean; config: Conf
 
 // ---------- configuração do SLA (só MASTER) ----------
 
-// Grava prazo, aviso amarelo, limite de KM e faixas da média (vale para todas as unidades).
+// Grava prazo, aviso amarelo, limite de KM, faixas da média e SLA da recolha (vale para todas as unidades).
 // O Bubble só grava se o usuário for MASTER e os valores forem válidos
-// (prazo > 0, 0 ≤ aviso < prazo, limite > 0, 0 < média amarelo < média vermelho).
+// (prazo > 0, 0 ≤ aviso < prazo, limite > 0, 0 < média amarelo < média vermelho,
+// recolha prazo > 0, 0 ≤ recolha aviso < recolha prazo, 0 < média recolha amarelo < média recolha vermelho).
 export type NovaConfigSla = Omit<ConfigSla, 'alteradoEm'>
 
 export async function salvarConfigSla(c: NovaConfigSla): Promise<ConfigSla> {
@@ -407,6 +428,10 @@ export async function salvarConfigSla(c: NovaConfigSla): Promise<ConfigSla> {
     limite_km: c.limiteKm,
     media_amarelo_horas: c.mediaAmareloHoras,
     media_vermelho_horas: c.mediaVermelhoHoras,
+    recolha_prazo_horas: c.recolhaPrazoHoras,
+    recolha_aviso_horas: c.recolhaAvisoHoras,
+    recolha_media_amarelo_horas: c.recolhaMediaAmareloHoras,
+    recolha_media_vermelho_horas: c.recolhaMediaVermelhoHoras,
   })
   const r = data?.response ?? {}
   if (!(r.ok === true || r.ok === 'yes')) throw new Error('A configuração não foi gravada')

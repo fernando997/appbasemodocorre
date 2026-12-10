@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle, BatteryWarning, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, LayoutGrid, List, Loader2,
-  MapPin, Receipt, RefreshCw, Search, TruckIcon, Wrench, X, XCircle,
+  MapPin, Receipt, RefreshCw, Search, Timer, TruckIcon, Wrench, X, XCircle,
 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { getUnidadesAtivas } from '@/lib/unidade-ativa'
 import { ehAdmin } from '@/lib/permissoes'
+import { useTriagens, fmtDuracao, type ConfigSla } from '@/lib/triagens'
 import { tempoDesde, useTrocasBateria, type TrocaBateria, type TrocasBateriaState } from '@/components/ocorrencias/trocas-bateria'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -82,6 +83,13 @@ type ManutencaoItem = {
   'Created Date'?: number
   'Modified Date'?: number
 }
+
+// Escolha registrada ao finalizar a recolha (finalizacoes em chamar-recolhas-pendencias).
+// "Foi recolhido" = data da confirmação da recolha, início do SLA da recolha.
+type FinalizacaoRecolha = { _id: string; ocorrencia?: string; contrato?: string; escolha?: string; data?: number | string }
+
+// Vistoria de devolução do contrato da recolha (vistorias_devolucao) — fim do SLA da recolha
+type VistoriaDevolucao = { _id: string; contrato?: string; data?: number | string; 'Created Date'?: number | string }
 
 // Ocorrência ligada à recolha (ocorrencias em chamar-recolhas-pendencias)
 type OcorrenciaRecolha = { _id: string; status?: string; assumida_por?: string; finalizada_por?: string }
@@ -160,6 +168,8 @@ async function carregarRecolhasPendencias(): Promise<{
   pendencias: PendenciaItem[]
   manutencoes: ManutencaoItem[]
   ocorrenciasRecolha: Record<string, OcorrenciaRecolha>
+  finalizacoes: FinalizacaoRecolha[]
+  vistorias: VistoriaDevolucao[]
 }> {
   const ids = getUnidadesAtivas()
   const recolhas: RecolhaItem[] = []
@@ -167,6 +177,8 @@ async function carregarRecolhasPendencias(): Promise<{
   const manutencoes: ManutencaoItem[] = []
   // a lista vem sem nulos, então liga por id, nunca por posição
   const ocorrenciasRecolha: Record<string, OcorrenciaRecolha> = {}
+  const finalizacoes = new Map<string, FinalizacaoRecolha>()
+  const vistorias = new Map<string, VistoriaDevolucao>()
   const vistosR = new Set<string>()
   const vistosP = new Set<string>()
   let pendenciasCarregadas = false
@@ -185,6 +197,12 @@ async function carregarRecolhasPendencias(): Promise<{
     for (const o of (data?.response?.ocorrencias ?? []) as OcorrenciaRecolha[]) {
       if (o._id) ocorrenciasRecolha[o._id] = o
     }
+    for (const f of (data?.response?.finalizacoes ?? []) as FinalizacaoRecolha[]) {
+      if (f._id) finalizacoes.set(f._id, f)
+    }
+    for (const vd of (data?.response?.vistorias_devolucao ?? []) as VistoriaDevolucao[]) {
+      if (vd._id) vistorias.set(vd._id, vd)
+    }
     if (!pendenciasCarregadas) {
       for (const p of batchP) {
         if (p._id && !vistosP.has(p._id)) { vistosP.add(p._id); pendencias.push(p) }
@@ -196,7 +214,7 @@ async function carregarRecolhasPendencias(): Promise<{
     minimo += TAMANHO
     await sleep(INTERVALO_PAGINACAO_MS)
   }
-  return { recolhas, pendencias, manutencoes, ocorrenciasRecolha }
+  return { recolhas, pendencias, manutencoes, ocorrenciasRecolha, finalizacoes: [...finalizacoes.values()], vistorias: [...vistorias.values()] }
 }
 
 // ─── Modelo único para as origens ───────────────────────────────────────────
@@ -219,7 +237,11 @@ type Ocorrencia = {
   troca?: TrocaBateria
   recolha?: RecolhaItem
   manutencao?: ManutencaoItem
+  slaRecolha?: SlaRecolha
 }
+
+// SLA da recolha: da confirmação da recolha ("Foi recolhido") até a vistoria de devolução
+type SlaRecolha = { inicio: number; fim?: number }
 
 const TIPOS: Record<TipoOcorrencia, { label: string; plural: string; icon: typeof BatteryWarning; cor: string; badge: string }> = {
   BATERIA: { label: 'Troca de bateria', plural: 'Bateria', icon: BatteryWarning, cor: 'text-amber-600', badge: 'bg-amber-100 text-amber-700' },
@@ -242,6 +264,113 @@ function statusRecolha(r: RecolhaItem): StatusOcorrencia | null {
   return null // CANCELADO e outros não entram
 }
 
+const tempo = (v: number | string | undefined) => (v == null || v === '' ? NaN : new Date(v).getTime())
+
+// SLA da recolha só conta para recolhas confirmadas a partir desta data — as
+// antigas tiveram a vistoria feita fora do app da base e ficariam pendentes para sempre
+const INICIO_SLA_RECOLHA = new Date('2026-12-10T00:00:00-03:00').getTime()
+
+// Início: a finalização "Foi recolhido" da ocorrência da recolha. Fim: a primeira
+// vistoria de devolução do contrato feita depois da abertura da recolha — se foi
+// feita antes da confirmação, o tempo conta como zero.
+function slaDaRecolha(r: RecolhaItem, finalizacoes: FinalizacaoRecolha[], vistorias: VistoriaDevolucao[]): SlaRecolha | undefined {
+  if (!r.ocorrencia) return undefined
+  const inicio = finalizacoes
+    .filter((f) => f.ocorrencia === r.ocorrencia && /recolhid/i.test(f.escolha ?? ''))
+    .map((f) => tempo(f.data))
+    .filter((t) => !isNaN(t))
+    .sort((a, b) => a - b)[0]
+  if (inicio === undefined || inicio < INICIO_SLA_RECOLHA) return undefined
+  const aberta = tempo(r['Created Date'])
+  const desde = isNaN(aberta) ? inicio : Math.min(aberta, inicio)
+  const vistoria = r.contrato
+    ? vistorias
+      .filter((v) => v.contrato === r.contrato)
+      .map((v) => tempo(v.data ?? v['Created Date']))
+      .filter((t) => !isNaN(t) && t >= desde)
+      .sort((a, b) => a - b)[0]
+    : undefined
+  return { inicio, fim: vistoria === undefined ? undefined : Math.max(vistoria, inicio) }
+}
+
+type CorSla = 'verde' | 'amarelo' | 'vermelho'
+const CORES_SLA: Record<CorSla, string> = {
+  verde: 'bg-emerald-100 text-emerald-700',
+  amarelo: 'bg-amber-100 text-amber-700',
+  vermelho: 'bg-red-100 text-red-700',
+}
+const HORA_MS = 60 * 60 * 1000
+
+function infoSlaRecolha(sla: SlaRecolha, config: ConfigSla, agora: number): { cor: CorSla; texto: string; dica: string } {
+  const prazo = config.recolhaPrazoHoras * HORA_MS
+  const decorrido = (sla.fim ?? agora) - sla.inicio
+  if (sla.fim !== undefined) {
+    return {
+      cor: decorrido > prazo ? 'vermelho' : 'verde',
+      texto: `Vistoria em ${fmtDuracao(decorrido)}`,
+      dica: `Tempo entre a confirmação da recolha e a vistoria de devolução (prazo ${fmtDuracao(prazo)})`,
+    }
+  }
+  const restante = prazo - decorrido
+  return {
+    cor: restante < 0 ? 'vermelho' : restante <= config.recolhaAvisoHoras * HORA_MS ? 'amarelo' : 'verde',
+    texto: restante < 0 ? `Vistoria pendente · atrasada ${fmtDuracao(-restante)}` : `Vistoria pendente · faltam ${fmtDuracao(restante)}`,
+    dica: `Recolhida há ${fmtDuracao(decorrido)}, aguardando a vistoria de devolução (prazo ${fmtDuracao(prazo)})`,
+  }
+}
+
+// SLA médio das recolhas com vistoria pendente (igual ao SLA médio das Triagens):
+// tempo desde a recolha até agora; cor pelas faixas da configuração
+function SlaMedioRecolha({ slas, config, className }: { slas: SlaRecolha[]; config: ConfigSla; className?: string }) {
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setAgora(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  const pendentes = slas.filter((s) => s.fim === undefined)
+  const qtd = pendentes.length
+  const mediaMs = qtd ? pendentes.reduce((soma, s) => soma + Math.max(0, agora - s.inicio), 0) / qtd : 0
+  const cor: CorSla = mediaMs >= config.recolhaMediaVermelhoHoras * HORA_MS ? 'vermelho'
+    : mediaMs >= config.recolhaMediaAmareloHoras * HORA_MS ? 'amarelo' : 'verde'
+  const COR_QUADRO: Record<CorSla, string> = {
+    verde: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+    amarelo: 'bg-amber-50 border-amber-200 text-amber-700',
+    vermelho: 'bg-red-50 border-red-200 text-red-700',
+  }
+  const dica = qtd
+    ? `Tempo médio de ${qtd} ${qtd === 1 ? 'recolha' : 'recolhas'} com vistoria de devolução pendente (amarelo a partir de ${fmtDuracao(config.recolhaMediaAmareloHoras * HORA_MS)}, vermelho a partir de ${fmtDuracao(config.recolhaMediaVermelhoHoras * HORA_MS)})`
+    : 'Nenhuma recolha com vistoria de devolução pendente'
+  return (
+    <div
+      title={dica}
+      className={cn(
+        'rounded-xl px-3 py-1.5 text-center border',
+        qtd ? COR_QUADRO[cor] : 'bg-white border-transparent text-muted-foreground shadow-[0_2px_12px_rgba(99,102,241,0.08)]',
+        className,
+      )}
+    >
+      <p className="text-xs opacity-80">SLA médio recolha{qtd ? ` · ${qtd}` : ''}</p>
+      <p className="font-bold text-base leading-tight tabular-nums">{qtd ? fmtDuracao(mediaMs) : '—'}</p>
+    </div>
+  )
+}
+
+// Atualiza a cada minuto enquanto o SLA corre
+function SlaRecolhaBadge({ sla, config, className }: { sla: SlaRecolha; config: ConfigSla; className?: string }) {
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    if (sla.fim !== undefined) return
+    const id = setInterval(() => setAgora(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [sla.fim])
+  const info = infoSlaRecolha(sla, config, agora)
+  return (
+    <span title={info.dica} className={cn('inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap tabular-nums', CORES_SLA[info.cor], className)}>
+      <Timer className="w-3 h-3" /> {info.texto}
+    </span>
+  )
+}
+
 function statusBateria(t: TrocaBateria): StatusOcorrencia {
   if (t.status === 'EM EXECUÇÃO') return 'ASSUMIDA'
   if (t.status === 'FINALIZADO') return 'ENCERRADA'
@@ -254,6 +383,8 @@ const mesmoNome = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase
 // encerrou — admin vê tudo
 function podeVer(o: Ocorrencia, u: UsuarioLogado): boolean {
   if (u.admin || o.status === 'NOVA' || o.status === 'PENDENTE') return true
+  // Recolha com vistoria de devolução pendente: todos veem
+  if (o.slaRecolha && o.slaRecolha.fim === undefined) return true
   if (o.troca) return !!u.userId && o.troca.responsavel === u.userId
   if (o.recolha) {
     return (!!u.userId && o.recolha.finalizado_por === u.userId)
@@ -468,7 +599,7 @@ function ParcelasVencidas({ contratoId }: { contratoId: string }) {
 
 // ─── Consultar: dados da ocorrência (+ parcelas na inadimplência) ───────────
 
-function DialogConsulta({ o, onFechar }: { o: Ocorrencia | null; onFechar: () => void }) {
+function DialogConsulta({ o, config, onFechar }: { o: Ocorrencia | null; config: ConfigSla; onFechar: () => void }) {
   const T = o ? TIPOS[o.tipo] : null
   return (
     <Dialog open={!!o} onOpenChange={(aberto) => { if (!aberto) onFechar() }}>
@@ -498,6 +629,16 @@ function DialogConsulta({ o, onFechar }: { o: Ocorrencia | null; onFechar: () =>
                   <>
                     <dt className="text-muted-foreground">{o.status === 'ENCERRADA' ? 'Encerrada por' : 'Assumida por'}</dt>
                     <dd className="break-words">{o.responsavel}{o.dataResponsavel ? ` — ${formatarData(o.dataResponsavel)}` : ''}</dd>
+                  </>
+                )}
+                {o.slaRecolha && (
+                  <>
+                    <dt className="text-muted-foreground">Recolhida em</dt>
+                    <dd>{formatarData(o.slaRecolha.inicio)} ({tempoDesde(o.slaRecolha.inicio)})</dd>
+                    <dt className="text-muted-foreground">Vistoria</dt>
+                    <dd>{o.slaRecolha.fim !== undefined ? formatarData(o.slaRecolha.fim) : 'Pendente'}</dd>
+                    <dt className="text-muted-foreground">SLA</dt>
+                    <dd><SlaRecolhaBadge sla={o.slaRecolha} config={config} /></dd>
                   </>
                 )}
                 {o.veiculo?.km != null && (<><dt className="text-muted-foreground">KM</dt><dd>{Number(o.veiculo.km).toLocaleString('pt-BR')}</dd></>)}
@@ -536,6 +677,10 @@ export default function OcorrenciasPage() {
   const [pendencias, setPendencias] = useState<PendenciaItem[]>([])
   const [manutencoes, setManutencoes] = useState<ManutencaoItem[]>([])
   const [ocorrenciasRecolha, setOcorrenciasRecolha] = useState<Record<string, OcorrenciaRecolha>>({})
+  const [finalizacoes, setFinalizacoes] = useState<FinalizacaoRecolha[]>([])
+  const [vistorias, setVistorias] = useState<VistoriaDevolucao[]>([])
+  // Prazo do SLA da recolha — vem da configuração (tela Configurações, MASTER)
+  const { config: configSla } = useTriagens()
   const [carregado, setCarregado] = useState(false)
   const [agora, setAgora] = useState(0) // hora da última carga — base da janela das encerradas
   const [erro, setErro] = useState<string | null>(null)
@@ -563,6 +708,8 @@ export default function OcorrenciasPage() {
       setPendencias(rp.pendencias)
       setManutencoes(rp.manutencoes)
       setOcorrenciasRecolha(rp.ocorrenciasRecolha)
+      setFinalizacoes(rp.finalizacoes)
+      setVistorias(rp.vistorias)
     } catch {
       setErro('Não foi possível carregar as recolhas e pendências.')
     } finally {
@@ -719,7 +866,10 @@ export default function OcorrenciasPage() {
       const oc = ocorrenciasRecolha[r.ocorrencia ?? '']
       let status = statusRecolha(r)
       if (!v || !status) continue
-      if (status === 'ENCERRADA' && (r['Modified Date'] ?? 0) < limiteEncerradas) continue
+      const slaRecolha = status === 'ENCERRADA' ? slaDaRecolha(r, finalizacoes, vistorias) : undefined
+      // Recolhida ainda sem vistoria de devolução continua aparecendo, mesmo depois dos 30 dias
+      const slaAberto = !!slaRecolha && slaRecolha.fim === undefined
+      if (status === 'ENCERRADA' && !slaAberto && (r['Modified Date'] ?? 0) < limiteEncerradas) continue
       if (status === 'NOVA' && oc?.assumida_por) status = 'ASSUMIDA'
       lista.push({
         id: r._id ?? `${r.placa}`,
@@ -735,6 +885,7 @@ export default function OcorrenciasPage() {
         dataResponsavel: status === 'ENCERRADA' ? r['Modified Date'] : undefined,
         mapa: r.localiza_mapa,
         recolha: r,
+        slaRecolha,
       })
     }
 
@@ -777,7 +928,22 @@ export default function OcorrenciasPage() {
     }
 
     return lista.filter((o) => podeVer(o, usuario))
-  }, [bateria.trocas, bateria.placas, pendencias, recolhas, manutencoes, ocorrenciasRecolha, veiculos, usuario, agora])
+  }, [bateria.trocas, bateria.placas, pendencias, recolhas, manutencoes, ocorrenciasRecolha, finalizacoes, vistorias, veiculos, usuario, agora])
+
+  // SLA médio da recolha: todas as recolhas das unidades ativas (ou da unidade
+  // filtrada), sem a regra de quem pode ver cada ocorrência
+  const slasDaUnidade = useMemo(() => {
+    const veiculoPorId = Object.fromEntries(veiculos.map((v) => [v._id, v]))
+    const slas: SlaRecolha[] = []
+    for (const r of recolhas) {
+      const v = veiculoPorId[r.placa ?? '']
+      if (!v || statusRecolha(r) !== 'ENCERRADA') continue
+      if (filtroUnidade !== 'TODAS' && v.Unidade !== filtroUnidade) continue
+      const sla = slaDaRecolha(r, finalizacoes, vistorias)
+      if (sla) slas.push(sla)
+    }
+    return slas
+  }, [recolhas, veiculos, finalizacoes, vistorias, filtroUnidade])
 
   // Filtros de unidade e busca valem para os contadores; tipo e status, não
   const base = useMemo(() => {
@@ -832,6 +998,7 @@ export default function OcorrenciasPage() {
         description="Bateria, recolhas e pendências das motos da base"
         actions={
           <>
+            <SlaMedioRecolha slas={slasDaUnidade} config={configSla} />
             <div className="bg-white rounded-xl px-3 py-1.5 text-center shadow-[0_2px_12px_rgba(99,102,241,0.08)]">
               <p className="text-muted-foreground text-xs">Na lista</p>
               <p className="font-bold text-base leading-tight">{contagem.TODAS}</p>
@@ -954,7 +1121,7 @@ export default function OcorrenciasPage() {
           <>
             {/* Cards — sempre no celular; no tablet/desktop quando escolhido */}
             <div className={cn('grid gap-3 sm:grid-cols-2 xl:grid-cols-3', visualizacao === 'tabela' && 'md:hidden')}>
-              {filtradas.map((o) => <CardOcorrencia key={`${o.tipo}-${o.id}`} o={o} acoes={acoes} />)}
+              {filtradas.map((o) => <CardOcorrencia key={`${o.tipo}-${o.id}`} o={o} acoes={acoes} config={configSla} />)}
             </div>
 
             {visualizacao === 'tabela' && (
@@ -995,6 +1162,7 @@ export default function OcorrenciasPage() {
                               {o.status}
                             </span>
                             {o.responsavel && <p className="text-[11px] text-muted-foreground mt-1">{o.responsavel}</p>}
+                            {o.slaRecolha && <SlaRecolhaBadge sla={o.slaRecolha} config={configSla} className="mt-1" />}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <p>{formatarData(o.data)}</p>
@@ -1018,7 +1186,7 @@ export default function OcorrenciasPage() {
         )}
       </div>
 
-      <DialogConsulta o={consultando} onFechar={() => setConsultando(null)} />
+      <DialogConsulta o={consultando} config={configSla} onFechar={() => setConsultando(null)} />
 
       {/* Encerrar: inadimplência pergunta como Funções; bateria/manutenção só confirmam */}
       <Dialog open={!!encerrando} onOpenChange={(aberto) => { if (!aberto && !processandoRecolha) setEncerrando(null) }}>
@@ -1089,7 +1257,7 @@ export default function OcorrenciasPage() {
   )
 }
 
-function CardOcorrencia({ o, acoes }: { o: Ocorrencia; acoes: Acoes }) {
+function CardOcorrencia({ o, acoes, config }: { o: Ocorrencia; acoes: Acoes; config: ConfigSla }) {
   const T = TIPOS[o.tipo]
   return (
     <div className="bg-white rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.08)] flex flex-col gap-3 min-w-0">
@@ -1102,6 +1270,7 @@ function CardOcorrencia({ o, acoes }: { o: Ocorrencia; acoes: Acoes }) {
         </span>
         <span className="ml-auto text-[11px] text-muted-foreground whitespace-nowrap">{tempoDesde(o.data)}</span>
       </div>
+      {o.slaRecolha && <SlaRecolhaBadge sla={o.slaRecolha} config={config} className="self-start" />}
 
       <div>
         <p className="font-mono font-extrabold text-lg text-[#1B2043] leading-tight">{o.placa}</p>

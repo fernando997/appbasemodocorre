@@ -37,7 +37,7 @@ const navItems = [
   { href: '/contratos-pendentes', label: 'Contratos Pendentes', icon: FileSignature },
   { href: '/solicitar-compra', label: 'Solicitar Compra', icon: ShoppingCart },
   { href: '/argus', label: 'Argus', icon: Bot },
-  { href: '/config-sla', label: 'Configurar SLA', icon: Timer },
+  { href: '/config-sla', label: 'Configurações', icon: Timer },
 ]
 
 export function Sidebar({ onClose }: { onClose?: () => void }) {
