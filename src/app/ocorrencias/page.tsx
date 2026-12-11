@@ -163,7 +163,7 @@ async function carregarVeiculos(forcar: boolean): Promise<Veiculo[]> {
 
 // Branch do Bubble onde está o base-ocorrencias-recolhas ('' = live).
 // Tirar quando o workflow for para a live.
-const VERSAO_BUBBLE = '53lgt'
+const VERSAO_BUBBLE = ''
 
 // base-ocorrencias-recolhas: o Bubble já filtra as recolhas (EM ANDAMENTO ou
 // alteradas desde `desde`) e devolve de 50 em 50 — pendências e manutenções
