@@ -14,11 +14,11 @@ import { useTriagens, fmtDuracao, type ConfigSla } from '@/lib/triagens'
 import { tempoDesde, useTrocasBateria, type TrocaBateria, type TrocasBateriaState } from '@/components/ocorrencias/trocas-bateria'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function chamarBubble(endpoint: string, body: Record<string, unknown>): Promise<any> {
+async function chamarBubble(endpoint: string, body: Record<string, unknown>, versionTest?: string): Promise<any> {
   const res = await fetch('/api/bubble', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint, body }),
+    body: JSON.stringify({ endpoint, body, versionTest }),
   })
   const text = await res.text()
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${text}`)
@@ -161,8 +161,13 @@ async function carregarVeiculos(forcar: boolean): Promise<Veiculo[]> {
   return todos
 }
 
-// Mesma paginação do Dashboard (chamar-recolhas-pendencias) — pendências e
-// manutenções vêm completas na 1ª página, as recolhas são paginadas
+// Branch do Bubble onde está o base-ocorrencias-recolhas ('' = live).
+// Tirar quando o workflow for para a live.
+const VERSAO_BUBBLE = '53lgt'
+
+// base-ocorrencias-recolhas: o Bubble já filtra as recolhas (EM ANDAMENTO ou
+// alteradas desde `desde`) e devolve de 50 em 50 — pendências e manutenções
+// vêm completas na 1ª página
 async function carregarRecolhasPendencias(): Promise<{
   recolhas: RecolhaItem[]
   pendencias: PendenciaItem[]
@@ -182,13 +187,15 @@ async function carregarRecolhasPendencias(): Promise<{
   const vistosR = new Set<string>()
   const vistosP = new Set<string>()
   let pendenciasCarregadas = false
+  // Encerradas dos últimos 30 dias + as confirmadas desde o início do SLA da recolha
+  const desde = new Date(Math.min(Date.now() - JANELA_ENCERRADAS_MS, INICIO_SLA_RECOLHA)).toISOString()
   let minimo = 1
   while (true) {
-    const data = await chamarBubble('chamar-recolhas-pendencias', {
+    const data = await chamarBubble('base-ocorrencias-recolhas', {
       unidade: JSON.stringify(ids),
+      desde,
       minimo: String(minimo),
-      maximo: String(minimo + TAMANHO - 1),
-    })
+    }, VERSAO_BUBBLE)
     const batchR: RecolhaItem[] = data?.response?.recolha ?? []
     const batchP: PendenciaItem[] = data?.response?.pendencias ?? []
     for (const r of batchR) {
@@ -210,7 +217,7 @@ async function carregarRecolhasPendencias(): Promise<{
       manutencoes.push(...((data?.response?.manutencoes ?? []) as ManutencaoItem[]))
       pendenciasCarregadas = true
     }
-    if (batchR.length === 0) break
+    if (batchR.length < TAMANHO) break
     minimo += TAMANHO
     await sleep(INTERVALO_PAGINACAO_MS)
   }

@@ -26,7 +26,7 @@ const ENDPOINTS_PERMITIDOS = new Set([
   'recebimento-de-motos', 'registrar-solicitacao-base', 'resumo-moto-base', 'saida-entrada',
   'status-de-movimentação', 'teste-rastreamento', 'vistoria_devolucao',
   'base-triagens-listar', 'base-triagem-iniciar', 'base-triagem-consultar', 'base-triagem-avaria-salvar', 'base-triagem-concluir', 'base-triagem-edicao-iniciada',
-  'base-config-sla-salvar',
+  'base-config-sla-salvar', 'base-ocorrencias-recolhas',
 ])
 
 // Só o MASTER grava; o usuário vem da sessão, não do navegador
@@ -42,7 +42,8 @@ function bubbleUrl(endpoint: string, versionTest?: boolean | string): string {
   if (!versionTest) return `${BUBBLE_BASE}/${endpoint}`
   const versao = typeof versionTest === 'string' && /^[a-z0-9]+$/i.test(versionTest) ? versionTest : 'test'
   const base = new URL(BUBBLE_BASE)
-  base.pathname = `/version-${versao}${base.pathname}`
+  // BUBBLE_BASE pode já apontar para uma versão (ex.: /version-test/api/...) — troca por esta
+  base.pathname = `/version-${versao}${base.pathname.replace(/^\/version-[^/]+/, '')}`
   return `${base.toString().replace(/\/$/, '')}/${endpoint}`
 }
 

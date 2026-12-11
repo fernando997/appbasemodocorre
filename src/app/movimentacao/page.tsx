@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { Camera, Search, X, RotateCcw, LogIn, LogOut, Gauge, Activity, RefreshCw, FileText, CheckCircle2, Building2, DoorOpen, Users, Fuel, Video, ChevronLeft, Loader2, AlertTriangle, ChevronRight, CircleDot, MessageSquare, ImageIcon, ClipboardList, Radio, HelpCircle, Eye, Send, MapPin, XCircle, Upload } from 'lucide-react'
+import { Camera, Search, X, RotateCcw, LogIn, LogOut, Gauge, Activity, RefreshCw, FileText, CheckCircle2, Building2, DoorOpen, Users, Fuel, Video, ChevronLeft, Loader2, AlertTriangle, ChevronRight, CircleDot, MessageSquare, ImageIcon, ClipboardList, Radio, HelpCircle, Eye, Send, MapPin, XCircle, Upload, Palette } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -37,6 +37,15 @@ const TIPOS_VISTORIA = [
   { tipo: 'SAÍDA DA BASE', icon: DoorOpen, cor: 'bg-[#F97316]' },
   { tipo: 'ENTREGA A TERCEIROS', icon: Users, cor: 'bg-[#EC4899]' },
 ]
+
+// Cor da carenagem na vistoria de disponibilidade: a base remonta carenagem de
+// outra moto na volta da funilaria, então a cor tem que bater com o cadastro
+const CORES_CARENAGEM = ['Preta', 'Vermelha', 'Azul', 'Cinza', 'Prata', 'Branca']
+
+// "PRETA", "Preto", "preta " → "pret" (sem acento, caixa e gênero)
+function normalizarCor(cor: unknown): string {
+  return String(cor ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ao]$/, '')
+}
 
 // O Bubble manda "SUBISTITUIÇÃO" (com I extra) em vistorias disponíveis
 const ALIASES_TIPO_VISTORIA: Record<string, string[]> = {
@@ -415,6 +424,7 @@ export default function MovimentacaoPage() {
   const [tipoSelecionado, setTipoSelecionado] = useState<string | null>(null)
   const [kmDisponibilidade, setKmDisponibilidade] = useState('')
   const [combustivelDisponibilidade, setCombustivelDisponibilidade] = useState('')
+  const [corDisponibilidade, setCorDisponibilidade] = useState('')
   const [videoDisponibilidade, setVideoDisponibilidade] = useState<string | null>(null)
   const [videoDisponibilidadeFile, setVideoDisponibilidadeFile] = useState<File | null>(null)
   // "Solicitar Manutenção no Rastreamento" — quando a vistoria de
@@ -549,6 +559,7 @@ export default function MovimentacaoPage() {
     setTipoSelecionado(null)
     setKmDisponibilidade('')
     setCombustivelDisponibilidade('')
+    setCorDisponibilidade('')
     setVideoDisponibilidadeFile(null)
     setPrevisaoRecolha([])
     setRecolhaResolvidaLocal(false)
@@ -625,8 +636,12 @@ export default function MovimentacaoPage() {
   // descarta tudo, então o X pede confirmação
   const vistoriaIniciada = !!tipoSelecionado && (
     etapaDevolucao > 0 || subFase === 'antiga' || !!placaNovaSub ||
-    !!kmDisponibilidade || !!combustivelDisponibilidade || !!videoDisponibilidadeFile
+    !!kmDisponibilidade || !!combustivelDisponibilidade || !!corDisponibilidade || !!videoDisponibilidadeFile
   )
+
+  const corCadastro = normalizarCor(veiculoFuncoes?.cor)
+  const corDivergente = !!corDisponibilidade && !!corCadastro && normalizarCor(corDisponibilidade) !== corCadastro
+  const corOk = !!corDisponibilidade && !!corCadastro && !corDivergente
 
   // INCLUIR: moto nova precisa estar RESERVA | RETIRAR: precisa ser exatamente a moto esperada (ignora status)
   const motoNovaElegivel = !!veiculoNovoSub && (modoSub === 'RETIRAR'
@@ -1158,7 +1173,7 @@ export default function MovimentacaoPage() {
   const totalRespondidas = respondidasBasicas + respondidasMotor
 
   async function enviarVistoriaDisponibilidade() {
-    if (!videoDisponibilidadeFile || !placa || !kmDisponibilidade || !combustivelDisponibilidade) return
+    if (!videoDisponibilidadeFile || !placa || !kmDisponibilidade || !combustivelDisponibilidade || !corOk) return
     setEnviandoVistoria(true)
     setErro(null)
     setEtapaEnvio('vistoria')
@@ -1211,6 +1226,7 @@ export default function MovimentacaoPage() {
         setTipoSelecionado(null)
         setKmDisponibilidade('')
         setCombustivelDisponibilidade('')
+        setCorDisponibilidade('')
         setVideoDisponibilidadeFile(null)
         setVistoriaSucesso(false)
         setEtapaEnvio(null)
@@ -1260,6 +1276,7 @@ export default function MovimentacaoPage() {
     setTipoSelecionado(null)
     setKmDisponibilidade('')
     setCombustivelDisponibilidade('')
+    setCorDisponibilidade('')
     setVideoDisponibilidadeFile(null)
     setPrevisaoRecolha([])
     setRecolhaResolvidaLocal(false)
@@ -1445,6 +1462,7 @@ export default function MovimentacaoPage() {
     setTipoSelecionado(null)
     setKmDisponibilidade('')
     setCombustivelDisponibilidade('')
+    setCorDisponibilidade('')
     setVideoDisponibilidadeFile(null)
     setPrevisaoRecolha([])
     setRecolhaResolvidaLocal(false)
@@ -2248,6 +2266,36 @@ export default function MovimentacaoPage() {
                       ))}
                     </div>
                   </div>
+
+                  {/* Cor da carenagem — tem que bater com o cadastro da moto */}
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium flex items-center gap-1.5">
+                      <Palette className="w-3.5 h-3.5 text-muted-foreground" />
+                      Cor da carenagem
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CORES_CARENAGEM.map((cor) => (
+                        <button
+                          key={cor}
+                          type="button"
+                          onClick={() => setCorDisponibilidade(cor)}
+                          className={`py-2.5 rounded-lg text-xs font-medium border transition-all ${
+                            corDisponibilidade === cor
+                              ? 'bg-[#1B2043] text-white border-[#1B2043] scale-105 shadow-md'
+                              : 'bg-background text-muted-foreground border-input hover:border-[#1B2043]/40'
+                          }`}
+                        >
+                          {cor}
+                        </button>
+                      ))}
+                    </div>
+                    {!corCadastro && (
+                      <p className="text-xs text-red-500">Moto sem cor no cadastro. Corrija o cadastro antes de liberar.</p>
+                    )}
+                    {corDivergente && (
+                      <p className="text-xs text-red-500 font-medium">Cor informada diferente do cadastro</p>
+                    )}
+                  </div>
                 </div>
 
                 {/* Coluna direita: Vídeo */}
@@ -2377,7 +2425,7 @@ export default function MovimentacaoPage() {
                 <>
                   <Button
                     className="w-full gap-2 bg-blue-600 hover:bg-blue-700 h-12 text-base"
-                    disabled={!kmDisponibilidade.trim() || !combustivelDisponibilidade || !videoDisponibilidadeFile || (veiculoFuncoes?.km != null && Number(kmDisponibilidade) < Number(veiculoFuncoes.km)) || testandoRastreador || !rastreadorInfo?.ok || pendenciasAtivas.length > 0}
+                    disabled={!kmDisponibilidade.trim() || !combustivelDisponibilidade || !corOk || !videoDisponibilidadeFile || (veiculoFuncoes?.km != null && Number(kmDisponibilidade) < Number(veiculoFuncoes.km)) || testandoRastreador || !rastreadorInfo?.ok || pendenciasAtivas.length > 0}
                     onClick={enviarVistoriaDisponibilidade}
                   >
                     <CheckCircle2 className="w-5 h-5" />

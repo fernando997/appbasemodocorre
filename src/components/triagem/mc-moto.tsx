@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 // Ponte React do componente mc-moto (pacote em public/mc-moto/v1).
 // O script é carregado uma vez; o elemento <mc-moto> é criado à mão para
@@ -49,6 +50,7 @@ export function McMoto({ atributos, eventos, onPronto, onErro }: Props) {
   const eventosRef = useRef(eventos)
   const prontoRef = useRef(onPronto)
   const erroRef = useRef(onErro)
+  const [foto, setFoto] = useState<string | null>(null)
 
   useEffect(() => {
     eventosRef.current = eventos
@@ -80,6 +82,25 @@ export function McMoto({ atributos, eventos, onPronto, onErro }: Props) {
           el.addEventListener(nome, h)
           removedores.push(() => el?.removeEventListener(nome, h))
         }
+        // Toque na miniatura da avaria: amplia a foto aqui no app (o mc-moto só mostra 64px).
+        // Captura no shadowRoot para não disparar o clique da linha (fechar painel e destacar a peça).
+        const raiz = el.shadowRoot
+        if (raiz) {
+          const aoClicar = (e: Event) => {
+            const alvo = e.target as Element | null
+            const img = alvo?.closest?.('.reg img') as HTMLImageElement | null
+            const src = img?.getAttribute('src')
+            if (!src) return
+            e.stopPropagation()
+            e.preventDefault()
+            setFoto(src)
+          }
+          raiz.addEventListener('click', aoClicar, true)
+          removedores.push(() => raiz.removeEventListener('click', aoClicar, true))
+          const estilo = document.createElement('style')
+          estilo.textContent = '.reg img[src]{cursor:zoom-in}'
+          raiz.appendChild(estilo)
+        }
         caixa.current.appendChild(el)
         prontoRef.current?.(el)
       })
@@ -92,5 +113,48 @@ export function McMoto({ atributos, eventos, onPronto, onErro }: Props) {
     }
   }, [chave])
 
-  return <div ref={caixa} className="w-full" />
+  // Esc fecha só a foto, sem fechar o painel do mc-moto por baixo
+  useEffect(() => {
+    if (!foto) return
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setFoto(null)
+    }
+    window.addEventListener('keydown', aoTeclar, true)
+    return () => window.removeEventListener('keydown', aoTeclar, true)
+  }, [foto])
+
+  return (
+    <>
+      <div ref={caixa} className="w-full" />
+      {foto && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto da avaria"
+          onClick={() => setFoto(null)}
+          className="fixed inset-0 flex items-center justify-center bg-black/85 p-4"
+          style={{ zIndex: 2147483500 }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- foto externa do Bubble, tamanho livre */}
+          <img
+            src={foto}
+            alt="Foto da avaria"
+            draggable={false}
+            className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
+          />
+          <button
+            type="button"
+            aria-label="Fechar foto"
+            onClick={() => setFoto(null)}
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-2xl leading-none text-black hover:bg-white"
+          >
+            ×
+          </button>
+        </div>,
+        document.body,
+      )}
+    </>
+  )
 }
