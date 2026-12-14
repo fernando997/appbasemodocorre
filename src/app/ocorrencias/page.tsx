@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertTriangle, BatteryWarning, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, LayoutGrid, List, Loader2,
+  BatteryWarning, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, LayoutGrid, List, Loader2,
   MapPin, Receipt, RefreshCw, Search, Timer, TruckIcon, Wrench, X, XCircle,
 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
@@ -44,16 +44,6 @@ type Veiculo = {
   [key: string]: unknown
 }
 
-type PendenciaItem = {
-  _id?: string
-  'descrição'?: string
-  tipo?: string
-  status?: string
-  veiculo?: string
-  data?: number
-  'Created Date'?: number
-}
-
 type RecolhaItem = {
   _id?: string
   motivo?: string
@@ -69,7 +59,7 @@ type RecolhaItem = {
 }
 
 // Ocorrência "RECOLHA PARA MANUTENÇÃO" — não gera recolha, vem direto da
-// tabela de ocorrências (manutencoes em chamar-recolhas-pendencias)
+// tabela de ocorrências (manutencoes em base-ocorrencias-recolhas)
 type ManutencaoItem = {
   _id: string
   status?: string
@@ -84,14 +74,14 @@ type ManutencaoItem = {
   'Modified Date'?: number
 }
 
-// Escolha registrada ao finalizar a recolha (finalizacoes em chamar-recolhas-pendencias).
+// Escolha registrada ao finalizar a recolha (finalizacoes em base-ocorrencias-recolhas).
 // "Foi recolhido" = data da confirmação da recolha, início do SLA da recolha.
 type FinalizacaoRecolha = { _id: string; ocorrencia?: string; contrato?: string; escolha?: string; data?: number | string }
 
 // Vistoria de devolução do contrato da recolha (vistorias_devolucao) — fim do SLA da recolha
 type VistoriaDevolucao = { _id: string; contrato?: string; data?: number | string; 'Created Date'?: number | string }
 
-// Ocorrência ligada à recolha (ocorrencias em chamar-recolhas-pendencias)
+// Ocorrência ligada à recolha (ocorrencias em base-ocorrencias-recolhas)
 type OcorrenciaRecolha = { _id: string; status?: string; assumida_por?: string; finalizada_por?: string }
 
 type Parcela = {
@@ -166,11 +156,10 @@ async function carregarVeiculos(forcar: boolean): Promise<Veiculo[]> {
 const VERSAO_BUBBLE = ''
 
 // base-ocorrencias-recolhas: o Bubble já filtra as recolhas (EM ANDAMENTO ou
-// alteradas desde `desde`) e devolve de 50 em 50 — pendências e manutenções
-// vêm completas na 1ª página
-async function carregarRecolhasPendencias(): Promise<{
+// alteradas desde `desde`) e devolve de 50 em 50 — as manutenções vêm
+// completas na 1ª página
+async function carregarRecolhas(): Promise<{
   recolhas: RecolhaItem[]
-  pendencias: PendenciaItem[]
   manutencoes: ManutencaoItem[]
   ocorrenciasRecolha: Record<string, OcorrenciaRecolha>
   finalizacoes: FinalizacaoRecolha[]
@@ -178,15 +167,13 @@ async function carregarRecolhasPendencias(): Promise<{
 }> {
   const ids = getUnidadesAtivas()
   const recolhas: RecolhaItem[] = []
-  const pendencias: PendenciaItem[] = []
   const manutencoes: ManutencaoItem[] = []
   // a lista vem sem nulos, então liga por id, nunca por posição
   const ocorrenciasRecolha: Record<string, OcorrenciaRecolha> = {}
   const finalizacoes = new Map<string, FinalizacaoRecolha>()
   const vistorias = new Map<string, VistoriaDevolucao>()
   const vistosR = new Set<string>()
-  const vistosP = new Set<string>()
-  let pendenciasCarregadas = false
+  let manutencoesCarregadas = false
   // Encerradas dos últimos 30 dias + as confirmadas desde o início do SLA da recolha
   const desde = new Date(Math.min(Date.now() - JANELA_ENCERRADAS_MS, INICIO_SLA_RECOLHA)).toISOString()
   let minimo = 1
@@ -197,7 +184,6 @@ async function carregarRecolhasPendencias(): Promise<{
       minimo: String(minimo),
     }, VERSAO_BUBBLE)
     const batchR: RecolhaItem[] = data?.response?.recolha ?? []
-    const batchP: PendenciaItem[] = data?.response?.pendencias ?? []
     for (const r of batchR) {
       if (r._id && !vistosR.has(r._id)) { vistosR.add(r._id); recolhas.push(r) }
     }
@@ -210,24 +196,21 @@ async function carregarRecolhasPendencias(): Promise<{
     for (const vd of (data?.response?.vistorias_devolucao ?? []) as VistoriaDevolucao[]) {
       if (vd._id) vistorias.set(vd._id, vd)
     }
-    if (!pendenciasCarregadas) {
-      for (const p of batchP) {
-        if (p._id && !vistosP.has(p._id)) { vistosP.add(p._id); pendencias.push(p) }
-      }
+    if (!manutencoesCarregadas) {
       manutencoes.push(...((data?.response?.manutencoes ?? []) as ManutencaoItem[]))
-      pendenciasCarregadas = true
+      manutencoesCarregadas = true
     }
     if (batchR.length < TAMANHO) break
     minimo += TAMANHO
     await sleep(INTERVALO_PAGINACAO_MS)
   }
-  return { recolhas, pendencias, manutencoes, ocorrenciasRecolha, finalizacoes: [...finalizacoes.values()], vistorias: [...vistorias.values()] }
+  return { recolhas, manutencoes, ocorrenciasRecolha, finalizacoes: [...finalizacoes.values()], vistorias: [...vistorias.values()] }
 }
 
 // ─── Modelo único para as origens ───────────────────────────────────────────
 
-type TipoOcorrencia = 'BATERIA' | 'INADIMPLENCIA' | 'MANUTENCAO' | 'PENDENCIA'
-type StatusOcorrencia = 'NOVA' | 'ASSUMIDA' | 'ENCERRADA' | 'PENDENTE'
+type TipoOcorrencia = 'BATERIA' | 'INADIMPLENCIA' | 'MANUTENCAO'
+type StatusOcorrencia = 'NOVA' | 'ASSUMIDA' | 'ENCERRADA'
 
 type Ocorrencia = {
   id: string
@@ -236,7 +219,7 @@ type Ocorrencia = {
   placa: string
   veiculo?: Veiculo
   titulo: string            // motivo / descrição principal
-  detalhe?: string          // tipo da pendência, endereço da bateria...
+  detalhe?: string          // endereço da bateria, nº da ocorrência...
   data?: number | string    // abertura
   responsavel?: string      // quem assumiu / encerrou (texto para exibir)
   dataResponsavel?: number | string
@@ -254,14 +237,12 @@ const TIPOS: Record<TipoOcorrencia, { label: string; plural: string; icon: typeo
   BATERIA: { label: 'Troca de bateria', plural: 'Bateria', icon: BatteryWarning, cor: 'text-amber-600', badge: 'bg-amber-100 text-amber-700' },
   INADIMPLENCIA: { label: 'Recolha por inadimplência', plural: 'Inadimplência', icon: TruckIcon, cor: 'text-red-600', badge: 'bg-red-100 text-red-700' },
   MANUTENCAO: { label: 'Recolha para manutenção', plural: 'Manutenção', icon: Wrench, cor: 'text-blue-600', badge: 'bg-blue-100 text-blue-700' },
-  PENDENCIA: { label: 'Pendência', plural: 'Pendências', icon: AlertTriangle, cor: 'text-yellow-600', badge: 'bg-yellow-100 text-yellow-700' },
 }
 
 const CORES_STATUS: Record<StatusOcorrencia, string> = {
   NOVA: 'bg-amber-100 text-amber-700',
   ASSUMIDA: 'bg-blue-100 text-blue-700',
   ENCERRADA: 'bg-zinc-100 text-zinc-600',
-  PENDENTE: 'bg-yellow-100 text-yellow-700',
 }
 
 function statusRecolha(r: RecolhaItem): StatusOcorrencia | null {
@@ -389,7 +370,7 @@ const mesmoNome = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase
 // Regra do Felipe: NOVA todos veem; ASSUMIDA só quem assumiu; ENCERRADA só quem
 // encerrou — admin vê tudo
 function podeVer(o: Ocorrencia, u: UsuarioLogado): boolean {
-  if (u.admin || o.status === 'NOVA' || o.status === 'PENDENTE') return true
+  if (u.admin || o.status === 'NOVA') return true
   // Recolha com vistoria de devolução pendente: todos veem
   if (o.slaRecolha && o.slaRecolha.fim === undefined) return true
   if (o.troca) return !!u.userId && o.troca.responsavel === u.userId
@@ -681,7 +662,6 @@ export default function OcorrenciasPage() {
   const [unidades, setUnidades] = useState<{ _id: string; nome: string }[]>([])
   const [veiculos, setVeiculos] = useState<Veiculo[]>([])
   const [recolhas, setRecolhas] = useState<RecolhaItem[]>([])
-  const [pendencias, setPendencias] = useState<PendenciaItem[]>([])
   const [manutencoes, setManutencoes] = useState<ManutencaoItem[]>([])
   const [ocorrenciasRecolha, setOcorrenciasRecolha] = useState<Record<string, OcorrenciaRecolha>>({})
   const [finalizacoes, setFinalizacoes] = useState<FinalizacaoRecolha[]>([])
@@ -709,16 +689,15 @@ export default function OcorrenciasPage() {
   const carregar = useCallback(async (forcar: boolean) => {
     setErro(null)
     try {
-      const [v, rp] = await Promise.all([carregarVeiculos(forcar), carregarRecolhasPendencias()])
+      const [v, rec] = await Promise.all([carregarVeiculos(forcar), carregarRecolhas()])
       setVeiculos(v)
-      setRecolhas(rp.recolhas)
-      setPendencias(rp.pendencias)
-      setManutencoes(rp.manutencoes)
-      setOcorrenciasRecolha(rp.ocorrenciasRecolha)
-      setFinalizacoes(rp.finalizacoes)
-      setVistorias(rp.vistorias)
+      setRecolhas(rec.recolhas)
+      setManutencoes(rec.manutencoes)
+      setOcorrenciasRecolha(rec.ocorrenciasRecolha)
+      setFinalizacoes(rec.finalizacoes)
+      setVistorias(rec.vistorias)
     } catch {
-      setErro('Não foi possível carregar as recolhas e pendências.')
+      setErro('Não foi possível carregar as recolhas.')
     } finally {
       setAgora(Date.now())
       setCarregado(true)
@@ -919,23 +898,8 @@ export default function OcorrenciasPage() {
       })
     }
 
-    for (const p of pendencias) {
-      if (p.status !== 'ATIVO') continue
-      const v = veiculoPorId[p.veiculo ?? '']
-      lista.push({
-        id: p._id ?? `${p.veiculo}-${p['descrição']}`,
-        tipo: 'PENDENCIA',
-        status: 'PENDENTE',
-        placa: v?.placa ?? '—',
-        veiculo: v,
-        titulo: String(p['descrição'] ?? 'Pendência'),
-        detalhe: p.tipo,
-        data: p.data ?? p['Created Date'],
-      })
-    }
-
     return lista.filter((o) => podeVer(o, usuario))
-  }, [bateria.trocas, bateria.placas, pendencias, recolhas, manutencoes, ocorrenciasRecolha, finalizacoes, vistorias, veiculos, usuario, agora])
+  }, [bateria.trocas, bateria.placas, recolhas, manutencoes, ocorrenciasRecolha, finalizacoes, vistorias, veiculos, usuario, agora])
 
   // SLA médio da recolha: todas as recolhas das unidades ativas (ou da unidade
   // filtrada), sem a regra de quem pode ver cada ocorrência
@@ -968,7 +932,7 @@ export default function OcorrenciasPage() {
   ), [filtroStatus])
 
   const contagem = useMemo(() => {
-    const c: Record<TipoOcorrencia | 'TODAS', number> = { TODAS: 0, BATERIA: 0, INADIMPLENCIA: 0, MANUTENCAO: 0, PENDENCIA: 0 }
+    const c: Record<TipoOcorrencia | 'TODAS', number> = { TODAS: 0, BATERIA: 0, INADIMPLENCIA: 0, MANUTENCAO: 0 }
     for (const o of base) {
       if (!passaStatus(o)) continue
       c.TODAS++
@@ -1002,7 +966,7 @@ export default function OcorrenciasPage() {
     <>
       <PageHeader
         title="Ocorrências"
-        description="Bateria, recolhas e pendências das motos da base"
+        description="Bateria e recolhas das motos da base"
         actions={
           <>
             <SlaMedioRecolha slas={slasDaUnidade} config={configSla} />
@@ -1025,8 +989,8 @@ export default function OcorrenciasPage() {
       <div className="p-3 sm:p-6 max-w-screen-xl mx-auto space-y-4">
 
         {/* Resumo por tipo — também serve de filtro */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
-          {(['TODAS', 'BATERIA', 'INADIMPLENCIA', 'MANUTENCAO', 'PENDENCIA'] as const).map((t) => {
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+          {(['TODAS', 'BATERIA', 'INADIMPLENCIA', 'MANUTENCAO'] as const).map((t) => {
             const ativo = filtroTipo === t
             const Icon = t === 'TODAS' ? List : TIPOS[t].icon
             return (
@@ -1035,7 +999,6 @@ export default function OcorrenciasPage() {
                 onClick={() => setFiltroTipo(t)}
                 className={cn(
                   'flex items-center gap-3 rounded-2xl px-3 py-3 text-left transition-all border',
-                  t === 'TODAS' && 'col-span-2 sm:col-span-1',
                   ativo
                     ? 'bg-[#1B2043] border-[#1B2043] text-white shadow-[0_4px_12px_rgba(27,32,67,0.25)]'
                     : 'bg-white border-transparent text-[#1B2043] shadow-[0_2px_12px_rgba(99,102,241,0.08)] hover:border-[#3B82F6]/40'
@@ -1072,7 +1035,6 @@ export default function OcorrenciasPage() {
               <option value="NOVA">Nova</option>
               <option value="ASSUMIDA">Assumida</option>
               <option value="ENCERRADA">Encerrada (30 dias)</option>
-              <option value="PENDENTE">Pendente</option>
               <option value="TODOS">Todos os status</option>
             </select>
             {unidades.length > 1 && (
