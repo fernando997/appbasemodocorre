@@ -167,7 +167,7 @@ function urlArquivo(v: unknown): string | undefined {
 function codigoModelo(texto: string, anoModelo = ''): string {
   const t = `${texto} ${anoModelo}`.toLowerCase()
   if (t.includes('start')) return 'start160-2025'
-  if (t.includes('fan')) return /2024\/2024|\/2024/.test(t) ? 'fan160-2024' : 'fan160-2025'
+  if (t.includes('fan')) return 'fan160-2025'
   return 'start160-2025'
 }
 
