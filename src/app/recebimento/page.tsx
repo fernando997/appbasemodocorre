@@ -705,7 +705,8 @@ export default function RecebimentoPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          unidadeNome: unidadeResolvida?.nome ?? '',
+          unidadeId: unidadeResolvida.id,
+          unidadeNome: unidadeResolvida.nome,
           placa: placaInput.trim().toUpperCase(),
           marca: marcaTrack,
           modelo: modeloTrack,

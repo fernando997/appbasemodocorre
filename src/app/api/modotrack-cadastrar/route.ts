@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { acharClientIdPorUnidade } from '@/lib/modotrack-unidades'
 
 const MODOTRACK_BASE = 'https://app.modotrack.com.br/api/v1'
 
@@ -6,10 +7,6 @@ const MODOTRACK_BASE = 'https://app.modotrack.com.br/api/v1'
 // precisa de um tempo pra processar o cadastro antes de aceitar a ordem
 // referenciando essa placa (ver REQUEST PARA CADASTRAR VEICULOS... na raiz)
 const DELAY_PROCESSAMENTO_MS = 10000
-
-function normalizar(s: string): string {
-  return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase().trim()
-}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -31,27 +28,6 @@ async function chamarModotrack(caminho: string, init?: RequestInit): Promise<{ o
   let data: unknown = null
   try { data = JSON.parse(texto) } catch { data = texto }
   return { ok: res.ok, status: res.status, data }
-}
-
-// Mapeamento fixo cidade → client_id na ModoTrack — confirmado manualmente em
-// GET /clients (tem nomes duplicados/ambíguos por lá, tipo "Unidade Cuiabá"
-// id=2 vs "MODO CORRE CUIABÁ-MT" id=8, e "Várzea Grande" só existe como "VG"
-// — por isso não dá pra confiar em match automático por nome)
-const CLIENT_ID_POR_CIDADE: Record<string, number> = {
-  AMERICANA: 16,
-  CAMPINAS: 7,
-  CUIABA: 8,
-  'RIO PRETO': 9,
-  RONDONOPOLIS: 10,
-  SOROCABA: 11,
-  'VARZEA GRANDE': 12,
-  VG: 12,
-}
-
-function acharClientId(nomeUnidade: string): number | null {
-  const alvo = normalizar(nomeUnidade)
-  const cidade = Object.keys(CLIENT_ID_POR_CIDADE).find((c) => alvo.includes(c))
-  return cidade ? CLIENT_ID_POR_CIDADE[cidade] : null
 }
 
 // Tipos de falha no cadastro do veículo — cada um tem um tratamento diferente
@@ -96,7 +72,8 @@ function categorizarErroVeiculo(data: unknown): { tipo: TipoFalhaVeiculo; motivo
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null)
-    const unidadeNome = String(body?.unidadeNome ?? '').trim()
+    const unidadeId = String(body?.unidadeId ?? '').trim() // unique id da unidade no Bubble
+    const unidadeNome = String(body?.unidadeNome ?? '').trim() // só para a mensagem de erro
     const placa = String(body?.placa ?? '').trim().toUpperCase()
     const marca = String(body?.marca ?? '').trim()
     const modelo = String(body?.modelo ?? '').trim()
@@ -105,13 +82,13 @@ export async function POST(req: NextRequest) {
     const chassi = String(body?.chassi ?? '').trim()
     const renavam = String(body?.renavam ?? '').trim()
 
-    if (!unidadeNome || !placa) {
-      return NextResponse.json({ ok: false, tipo: 'outro' as TipoFalhaVeiculo, motivo: 'unidadeNome e placa são obrigatórios', campos: [] }, { status: 400 })
+    if (!unidadeId || !placa) {
+      return NextResponse.json({ ok: false, tipo: 'outro' as TipoFalhaVeiculo, motivo: 'unidadeId e placa são obrigatórios', campos: [] }, { status: 400 })
     }
 
-    const clientId = await acharClientId(unidadeNome)
+    const clientId = await acharClientIdPorUnidade(unidadeId)
     if (clientId == null) {
-      return NextResponse.json({ ok: false, tipo: 'outro' as TipoFalhaVeiculo, motivo: `unidade "${unidadeNome}" não encontrada na ModoTrack`, campos: [] }, { status: 404 })
+      return NextResponse.json({ ok: false, tipo: 'outro' as TipoFalhaVeiculo, motivo: `unidade "${unidadeNome || unidadeId}" não está vinculada na ModoTrack (external_id)`, campos: [] }, { status: 404 })
     }
 
     const veiculoRes = await chamarModotrack('/installer-orders/external/vehicles/upsert', {

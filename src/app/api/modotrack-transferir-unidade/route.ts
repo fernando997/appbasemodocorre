@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { BUBBLE_BASE, BUBBLE_KEY, BUBBLE_PRIVATE_KEY } from '@/lib/config'
+import { acharClientIdPorUnidade } from '@/lib/modotrack-unidades'
 
 const MODOTRACK_BASE = 'https://app.modotrack.com.br/api/v1'
 const LIMITE_PAGINA = 100
@@ -9,23 +11,23 @@ function normalizar(s: string): string {
   return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase().trim()
 }
 
-// Mesmo mapeamento cidade → client_id de /api/modotrack-cadastrar — manter
-// os dois iguais ao adicionar unidade nova
-const CLIENT_ID_POR_CIDADE: Record<string, number> = {
-  AMERICANA: 16,
-  CAMPINAS: 7,
-  CUIABA: 8,
-  'RIO PRETO': 9,
-  RONDONOPOLIS: 10,
-  SOROCABA: 11,
-  'VARZEA GRANDE': 12,
-  VG: 12,
-}
-
-function acharClientId(nomeUnidade: string): number | null {
+// O Bubble manda só o nome da unidade ('Nome Unidade', gravado na solicitação
+// pela tela de Funções) — acha o unique id dela para buscar pelo external_id
+async function acharUnidadeId(nomeUnidade: string): Promise<string | null> {
+  const res = await fetch(`${BUBBLE_BASE}/achar-unidade`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${BUBBLE_PRIVATE_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apikey: BUBBLE_KEY }),
+    cache: 'no-store',
+  })
+  const data = await res.json().catch(() => null)
+  const unidades = data?.response?.unidade
+  if (!res.ok || !Array.isArray(unidades)) {
+    throw new Error(`falha ao consultar as unidades no Bubble (HTTP ${res.status})`)
+  }
   const alvo = normalizar(nomeUnidade)
-  const cidade = Object.keys(CLIENT_ID_POR_CIDADE).find((c) => alvo.includes(c))
-  return cidade ? CLIENT_ID_POR_CIDADE[cidade] : null
+  const unidade = (unidades as Record<string, unknown>[]).find((u) => normalizar(String(u['Nome Unidade'] ?? '')) === alvo)
+  return unidade ? String(unidade._id) : null
 }
 
 function headersModotrack() {
@@ -80,12 +82,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, motivo: 'placa e unidadeNome são obrigatórios', placa })
   }
 
-  const clientId = acharClientId(unidadeNome)
-  if (clientId == null) {
-    return NextResponse.json({ ok: false, motivo: `unidade "${unidadeNome}" não mapeada na ModoTrack`, placa })
-  }
-
   try {
+    const unidadeId = await acharUnidadeId(unidadeNome)
+    if (!unidadeId) {
+      return NextResponse.json({ ok: false, motivo: `unidade "${unidadeNome}" não encontrada no Bubble`, placa })
+    }
+
+    const clientId = await acharClientIdPorUnidade(unidadeId)
+    if (clientId == null) {
+      return NextResponse.json({ ok: false, motivo: `unidade "${unidadeNome}" não está vinculada na ModoTrack (external_id)`, placa })
+    }
+
     const veiculo = await buscarVeiculoPorPlaca(placa)
     if (!veiculo) {
       return NextResponse.json({ ok: false, motivo: 'placa não cadastrada na ModoTrack', placa })
