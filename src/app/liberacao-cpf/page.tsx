@@ -270,7 +270,7 @@ function LiberacaoCpfContent() {
       const res = await fetch('/api/ler-placa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: b64 }),
+        body: JSON.stringify({ image: b64, semFipe: true }),
       })
       const data = await res.json()
       if (data.placa) setPlaca(data.placa)
