@@ -3,12 +3,37 @@ import { NextRequest, NextResponse } from 'next/server'
 const MODOTRACK_BASE = 'https://app.modotrack.com.br/api/v1'
 
 // POST /api/modotrack-verificar-placa
-// Usado pelo botão "Solicitar Manutenção no Rastreamento" (Vistoria de
-// Disponibilidade), antes de abrir a solicitação no Bubble. Duas checagens:
+// Usado pelo botão "Solicitar Manutenção no Rastreamento" e pela trava de OS
+// de manutenção (Vistoria de Disponibilidade e Liberação). Duas checagens:
 //  1) a placa existe cadastrada na ModoTrack (fleet/position-snapshot)
-//  2) já não existe uma ordem de serviço de manutenção aberta pra ela
-//     (installer-orders/orders?status=OPEN&service_type=MAINTENANCE&plate=X)
+//  2) existe ordem de serviço de manutenção em aberto pra ela
+//     (maintenance/orders — traz também as que estão em TRIAGE)
+// ordemConsultada = false quando a ModoTrack não respondeu a consulta de OS:
+// nesse caso ordemAberta não é confiável e a tela deve avisar
+type ConsultaOrdem = { ordemAberta: boolean; ordemConsultada: boolean }
+
+async function consultarOrdemManutencao(placa: string): Promise<ConsultaOrdem> {
+  try {
+    const res = await fetch(
+      `${MODOTRACK_BASE}/maintenance/orders?plate=${encodeURIComponent(placa)}`
+        + `&type=MAINTENANCE&status_not=COMPLETED,FINALIZED,CANCELLED&limit=100`,
+      {
+        headers: { accept: 'application/json', 'X-API-Key': process.env.MODOTRACK_KEY! },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10000),
+      },
+    )
+    if (!res.ok) return { ordemAberta: false, ordemConsultada: false }
+    const data = (await res.json()) as { orders?: unknown[] } | null
+    if (!Array.isArray(data?.orders)) return { ordemAberta: false, ordemConsultada: false }
+    return { ordemAberta: data.orders.length > 0, ordemConsultada: true }
+  } catch {
+    return { ordemAberta: false, ordemConsultada: false }
+  }
+}
+
 export async function POST(req: NextRequest) {
+  let ordem: ConsultaOrdem = { ordemAberta: false, ordemConsultada: false }
   try {
     const body = await req.json().catch(() => null)
     const placa = String(body?.placa ?? '').trim().toUpperCase()
@@ -16,12 +41,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ cadastrada: false, motivo: 'placa não informada' }, { status: 400 })
     }
 
-    // 1) Placa cadastrada?
+    // A OS vem primeiro: vale mesmo que a consulta de posição falhe
+    ordem = await consultarOrdemManutencao(placa)
+
+    // Placa cadastrada?
     const posRes = await fetch(`${MODOTRACK_BASE}/fleet/position-snapshot/${placa}`, {
       headers: {
         accept: 'application/json',
         'X-API-Key': process.env.MODOTRACK_KEY!,
       },
+      signal: AbortSignal.timeout(10000),
     })
     const posTexto = await posRes.text()
     let posData: unknown = null
@@ -30,38 +59,18 @@ export async function POST(req: NextRequest) {
     if (!posRes.ok) {
       const codigo = (posData as { code?: string } | null)?.code
       if (codigo === 'NOT_FOUND') {
-        return NextResponse.json({ cadastrada: false, placa })
+        return NextResponse.json({ cadastrada: false, placa, ...ordem })
       }
       return NextResponse.json({
         cadastrada: false,
         motivo: (posData as { detail?: string } | null)?.detail ?? `HTTP ${posRes.status}`,
         placa,
+        ...ordem,
       }, { status: 502 })
     }
 
-    // 2) Já existe ordem de manutenção aberta? (confirmado funcionando com
-    // MODOTRACK_INSTALLER_KEY) — se essa consulta falhar mesmo assim, não
-    // bloqueia o fluxo, só não conseguimos confirmar (ordemAberta fica false)
-    let ordemAberta = false
-    try {
-      const ordensUrl = `${MODOTRACK_BASE}/installer-orders/orders`
-        + `?status=OPEN&plate=${encodeURIComponent(placa)}&oldest_first=false`
-        + `&service_type=MAINTENANCE&offset=0&limit=300&summary_only=false&export=false`
-      const ordensRes = await fetch(ordensUrl, {
-        headers: {
-          accept: 'application/json',
-          'X-API-Key': process.env.MODOTRACK_INSTALLER_KEY!,
-        },
-      })
-      if (ordensRes.ok) {
-        const ordensData = await ordensRes.json().catch(() => null)
-        const ordens = (ordensData as { orders?: unknown[] } | null)?.orders ?? []
-        ordemAberta = ordens.length > 0
-      }
-    } catch {}
-
-    return NextResponse.json({ cadastrada: true, ordemAberta, placa, dados: posData })
+    return NextResponse.json({ cadastrada: true, ...ordem, placa, dados: posData })
   } catch (err) {
-    return NextResponse.json({ cadastrada: false, motivo: String(err) }, { status: 500 })
+    return NextResponse.json({ cadastrada: false, motivo: String(err), ...ordem }, { status: 500 })
   }
 }

@@ -54,8 +54,28 @@ type Validacao = {
 // 'desatualizado' = principal ou backup devolveu posição com mais de 4h
 type StatusRastreador = 'testando' | 'ok' | 'falhou' | 'desatualizado'
 
-// Mesmas regras da operacional_consulta_de_veiculo-v2 do Bubble
-function validarLiberacao(r: ResultadoLiberacao, rastreador: StatusRastreador): Validacao {
+// OS de manutenção em aberto na ModoTrack: 'aberta' trava; 'falhou' (ModoTrack
+// não respondeu) só avisa
+type StatusOrdem = 'testando' | 'sem_os' | 'aberta' | 'falhou'
+
+async function consultarOrdemManutencao(placa: string): Promise<StatusOrdem> {
+  try {
+    const res = await fetch('/api/modotrack-verificar-placa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ placa }),
+      signal: AbortSignal.timeout(25000),
+    })
+    const data = await res.json()
+    if (data?.ordemAberta) return 'aberta'
+    return data?.ordemConsultada ? 'sem_os' : 'falhou'
+  } catch {
+    return 'falhou'
+  }
+}
+
+// Mesmas regras da operacional_consulta_de_veiculo-v2 do Bubble, mais a trava de OS da ModoTrack
+function validarLiberacao(r: ResultadoLiberacao, rastreador: StatusRastreador, ordem: StatusOrdem): Validacao {
   const motivos: string[] = []
   const agora = Date.now()
 
@@ -88,7 +108,11 @@ function validarLiberacao(r: ResultadoLiberacao, rastreador: StatusRastreador): 
     motivos.push('Rastreador sem comunicação: o principal e o backup precisam devolver posição (ModoTrack ou Getrak).')
   }
 
-  const carregando = rastreador === 'testando'
+  if (ordem === 'aberta') {
+    motivos.push('Moto com ordem de serviço de manutenção em aberto na ModoTrack.')
+  }
+
+  const carregando = rastreador === 'testando' || ordem === 'testando'
   return { podeLiberar: motivos.length === 0 && !carregando, carregando, motivos }
 }
 
@@ -184,6 +208,8 @@ function LiberacaoCpfContent() {
   const [rastreador, setRastreador] = useState<StatusRastreador>('testando')
   const [locsRastreador, setLocsRastreador] = useState<Record<string, LocRastreador>>({})
 
+  const [ordemManutencao, setOrdemManutencao] = useState<StatusOrdem>('testando')
+
   async function consultar() {
     if (!placa.trim() || !cpf.trim()) {
       setErro('Preencha CPF e Placa para buscar.')
@@ -199,6 +225,8 @@ function LiberacaoCpfContent() {
       if (res.contrato) {
         setRastreador('testando')
         setLocsRastreador({})
+        setOrdemManutencao('testando')
+        consultarOrdemManutencao(placa.trim().toUpperCase()).then(setOrdemManutencao)
         testarRastreador(placa.trim().toUpperCase()).then((r) => {
           setRastreador(r.status)
           setLocsRastreador(r.localizacoes)
@@ -240,7 +268,7 @@ function LiberacaoCpfContent() {
     limparFoto()
   }
 
-  const validacao = resultado?.contrato ? validarLiberacao(resultado, rastreador) : null
+  const validacao = resultado?.contrato ? validarLiberacao(resultado, rastreador, ordemManutencao) : null
 
   function processarFotoDataUrl(dataUrl: string) {
     setErro(null)
@@ -455,7 +483,7 @@ function LiberacaoCpfContent() {
                       ) : validacao.carregando && validacao.motivos.length === 0 ? (
                         <>
                           <Loader2 className="w-4 h-4 text-[#3B82F6] animate-spin" />
-                          <span className="text-sm font-semibold text-[#3B82F6]">Verificando rastreador...</span>
+                          <span className="text-sm font-semibold text-[#3B82F6]">{rastreador === 'testando' ? 'Verificando rastreador...' : 'Verificando OS de manutenção...'}</span>
                         </>
                       ) : (
                         <>
@@ -472,6 +500,12 @@ function LiberacaoCpfContent() {
                       </ul>
                     )}
                   </div>
+                )}
+
+                {validacao && ordemManutencao === 'falhou' && (
+                  <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5">
+                    Não foi possível consultar a ModoTrack. Confira se a moto tem ordem de serviço de manutenção em aberto antes de liberar.
+                  </p>
                 )}
 
                 {validacao && rastreador !== 'testando' && (

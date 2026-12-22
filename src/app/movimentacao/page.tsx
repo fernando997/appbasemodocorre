@@ -399,6 +399,8 @@ export default function MovimentacaoPage() {
   // Trava da triagem: moto em RETORNO DE LOCAÇÃO só muda de status depois da triagem aprovada
   const emRetorno = String(veiculoFuncoes?.status_veiculo_desc ?? '').trim().toUpperCase() === 'RETORNO DE LOCAÇÃO'
   const [avisoRetorno, setAvisoRetorno] = useState(false)
+  // Trava de OS de manutenção em aberto na ModoTrack (vistoria de disponibilidade)
+  const [checagemOs, setChecagemOs] = useState<'consultando' | 'aberta' | 'falhou' | null>(null)
   const contratoDevolucaoId = (veiculoFuncoes?.contrato as { _id?: string } | undefined)?._id ?? ''
   const clienteInfo = veiculoFuncoes?.cliente as { nome_completo?: string; celular?: string } | undefined
   const [pendenciasVeiculo, setPendenciasVeiculo] = useState<Record<string, unknown>[]>([])
@@ -749,6 +751,32 @@ export default function MovimentacaoPage() {
       setVeiculoNovoSub(null)
     } finally {
       setCarregandoNovoSub(false)
+    }
+  }
+
+  function abrirDisponibilidade() {
+    setChecagemOs(null)
+    testarRastreador(placa)
+    setTipoSelecionado('DISPONIBILIDADE')
+  }
+
+  // Moto com OS de manutenção em aberto na ModoTrack não abre a vistoria de
+  // disponibilidade. Se a ModoTrack não responder, avisa e deixa continuar
+  async function verificarOsEAbrirDisponibilidade() {
+    setChecagemOs('consultando')
+    try {
+      const res = await fetch('/api/modotrack-verificar-placa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ placa: placa.trim().toUpperCase() }),
+        signal: AbortSignal.timeout(25000),
+      })
+      const data = await res.json()
+      if (data?.ordemAberta) setChecagemOs('aberta')
+      else if (data?.ordemConsultada) abrirDisponibilidade()
+      else setChecagemOs('falhou')
+    } catch {
+      setChecagemOs('falhou')
     }
   }
 
@@ -2156,7 +2184,8 @@ export default function MovimentacaoPage() {
                         }
                       }
                       if (tipo === 'DISPONIBILIDADE') {
-                        testarRastreador(placa)
+                        verificarOsEAbrirDisponibilidade()
+                        return
                       }
                       if (tipo === 'ENTREGA') {
                         const contratoObj = veiculoFuncoes?.contrato as { 'Numero ctr'?: number } | undefined
@@ -3366,6 +3395,34 @@ export default function MovimentacaoPage() {
             <div className="px-5 pb-5 flex justify-end">
               <button onClick={() => setAvisoRetorno(false)} className="px-4 py-2 rounded-xl text-sm font-semibold bg-[#3B82F6] text-white hover:bg-[#2563EB]">Entendi</button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Aviso: OS de manutenção em aberto na ModoTrack */}
+      {checagemOs && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden">
+            {checagemOs === 'consultando' ? (
+              <p className="px-5 py-6 text-sm text-center text-foreground">Consultando ordem de serviço na ModoTrack...</p>
+            ) : (
+              <>
+                <div className={`${checagemOs === 'aberta' ? 'bg-red-600' : 'bg-amber-500'} px-5 py-4 flex items-center gap-2 text-white`}>
+                  <AlertTriangle className="w-5 h-5" />
+                  <p className="font-semibold">{checagemOs === 'aberta' ? 'Vistoria bloqueada' : 'ModoTrack não respondeu'}</p>
+                </div>
+                <p className="px-5 py-4 text-sm text-foreground">
+                  {checagemOs === 'aberta'
+                    ? 'Esta moto tem uma ordem de serviço de manutenção em aberto na ModoTrack. Finalize a ordem antes de fazer a vistoria de disponibilidade.'
+                    : 'Não foi possível consultar se esta moto tem ordem de serviço de manutenção em aberto. Confira antes de continuar.'}
+                </p>
+                <div className="px-5 pb-5 flex justify-end gap-2">
+                  {checagemOs === 'falhou' && (
+                    <button onClick={abrirDisponibilidade} className="px-4 py-2 rounded-xl text-sm font-semibold border text-foreground hover:bg-zinc-50">Continuar mesmo assim</button>
+                  )}
+                  <button onClick={() => setChecagemOs(null)} className="px-4 py-2 rounded-xl text-sm font-semibold bg-[#3B82F6] text-white hover:bg-[#2563EB]">{checagemOs === 'aberta' ? 'Entendi' : 'Voltar'}</button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
