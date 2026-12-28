@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { gerarPdfVistoria } from '@/lib/gerar-pdf-vistoria'
+import { comprimirFoto } from '@/lib/comprimir-foto'
 import { PlacaCameraPicker } from '@/components/placa-camera-picker'
 import { GravadorVideo } from '@/components/gravador-video'
 import { LocalizacaoRastreadorItem, type LocalizacaoRastreador, type EnderecoRastreador } from '@/components/rastreador/localizacao-item'
@@ -950,7 +951,8 @@ export default function MovimentacaoPage() {
     } catch {}
   }
 
-  async function uploadArquivo(file: File): Promise<string> {
+  async function uploadArquivo(original: File): Promise<string> {
+    const file = await comprimirFoto(original)
     const tamanhoMB = (file.size / 1024 / 1024).toFixed(2)
     const form = new FormData()
     form.append('foto', file, file.name)
