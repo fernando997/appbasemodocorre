@@ -62,35 +62,58 @@ async function drawLogo(doc: jsPDF, centerX: number, y: number): Promise<number>
   }
 }
 
-async function compressImage(dataUrl: string, maxDim = 900, quality = 0.5): Promise<string> {
+// Desenha a imagem reduzida e devolve em JPEG. Falha com erro se o navegador
+// não abrir a imagem ou não gerar o JPEG (acontece no iPhone com pouca memória).
+async function reduzirImagem(origem: string, maxDim: number, quality: number): Promise<string> {
+  const img = await loadImage(origem)
+  const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
+  const canvas = document.createElement('canvas')
   try {
-    const img = await loadImage(dataUrl)
-    const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
-    const canvas = document.createElement('canvas')
     canvas.width = Math.round(img.width * scale)
     canvas.height = Math.round(img.height * scale)
     const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      console.warn('[compressImage] sem contexto 2d, mantendo original', { tamanhoOriginalKB: Math.round(dataUrl.length / 1024) })
-      return dataUrl
-    }
+    if (!ctx) throw new Error('sem contexto 2d')
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     const resultado = canvas.toDataURL('image/jpeg', quality)
-    console.log('[compressImage]', {
-      dimensoesOriginais: `${img.width}x${img.height}`,
-      dimensoesFinais: `${canvas.width}x${canvas.height}`,
-      tamanhoOriginalKB: Math.round(dataUrl.length / 1024),
-      tamanhoFinalKB: Math.round(resultado.length / 1024),
-    })
+    if (!resultado.startsWith('data:image/jpeg')) throw new Error('navegador não gerou o JPEG')
     return resultado
-  } catch (err) {
-    console.error('[compressImage] falhou, mantendo original', err, { tamanhoOriginalKB: Math.round(dataUrl.length / 1024) })
-    return dataUrl
+  } finally {
+    // Safari só devolve a memória do canvas quando ele é zerado
+    canvas.width = 0
+    canvas.height = 0
   }
 }
 
-async function comprimirFotos<T extends { dataUrl: string | null }>(fotos: T[]): Promise<T[]> {
-  return Promise.all(fotos.map(async f => f.dataUrl ? { ...f, dataUrl: await compressImage(f.dataUrl) } : f))
+// Reduz a foto; se falhar, tenta de novo menor. Nunca devolve a original: ela
+// deixa o PDF acima dos ~4,5MB que a hospedagem aceita (HTTP 413).
+async function compressImage(dataUrl: string, label = 'selfie'): Promise<string> {
+  for (const [maxDim, quality] of [[900, 0.5], [600, 0.5]]) {
+    try {
+      return await reduzirImagem(dataUrl, maxDim, quality)
+    } catch (err) {
+      console.error('[compressImage] falhou', { label, maxDim }, err)
+    }
+  }
+  throw new Error(`Não foi possível processar a foto "${label}". Tire essa foto novamente.`)
+}
+
+// Uma por vez: abrir todas juntas estoura a memória do iPhone
+async function comprimirFotos<T extends { label: string; dataUrl: string | null }>(fotos: T[]): Promise<T[]> {
+  const resultado: T[] = []
+  for (const f of fotos) {
+    resultado.push(f.dataUrl ? { ...f, dataUrl: await compressImage(f.dataUrl, f.label) } : f)
+  }
+  return resultado
+}
+
+// Reduz a foto assim que é tirada, para a tela não guardar a original
+export async function reduzirFotoTirada(file: File): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    return await reduzirImagem(url, 1280, 0.8)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 async function obterEndereco(lat: number, lng: number): Promise<string> {

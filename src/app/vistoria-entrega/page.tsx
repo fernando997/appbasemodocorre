@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
   gerarPdfVistoriaEntregaNovo,
+  reduzirFotoTirada,
   TERMO_RASTREADOR_TITULO,
   TERMO_RASTREADOR_TEXTO,
   TERMO_CIENCIA_TITULO,
@@ -237,6 +238,8 @@ function VistoriaEntregaContent() {
   // Etapa 2 - Fotos
   const [fotos, setFotos] = useState<Record<string, string>>({})
   const [fotoAtualIdx, setFotoAtualIdx] = useState(0)
+  const [processandoFoto, setProcessandoFoto] = useState(false)
+  const [erroFoto, setErroFoto] = useState('')
   const fotoRef = useRef<HTMLInputElement>(null)
 
   // Etapa 4 - Video
@@ -535,7 +538,7 @@ function VistoriaEntregaContent() {
     switch (etapa) {
       case 0: return !!selfie && !validandoFacial
       case 1: return placaConferida && !lendoPlaca
-      case 2: return fotosCount === 4
+      case 2: return fotosCount === 4 && !processandoFoto
       case 3: return true
       case 4: return !!videoAvarias
       case 5: {
@@ -591,11 +594,20 @@ function VistoriaEntregaContent() {
 
   async function onFoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
-    const dataUrl = await readFileAsDataUrl(file)
-    const fotoId = FOTOS_ENTREGA[fotoAtualIdx].id
-    setFotos(prev => ({ ...prev, [fotoId]: dataUrl }))
-    if (fotoAtualIdx < 3) setFotoAtualIdx(fotoAtualIdx + 1)
+    const foto = FOTOS_ENTREGA[fotoAtualIdx]
+    setErroFoto('')
+    setProcessandoFoto(true)
+    try {
+      const dataUrl = await reduzirFotoTirada(file)
+      setFotos(prev => ({ ...prev, [foto.id]: dataUrl }))
+      if (fotoAtualIdx < 3) setFotoAtualIdx(fotoAtualIdx + 1)
+    } catch {
+      setErroFoto(`Não foi possível processar a foto "${foto.label}". Tire novamente.`)
+    } finally {
+      setProcessandoFoto(false)
+    }
   }
 
   async function onVideoGravado(arquivo: File) {
@@ -1064,6 +1076,7 @@ function VistoriaEntregaContent() {
                   return (
                     <button
                       key={foto.id}
+                      disabled={processandoFoto}
                       onClick={() => { setFotoAtualIdx(i); fotoRef.current?.click() }}
                       className={`relative rounded-2xl flex flex-col items-center justify-center p-3 min-h-[140px] transition-all duration-200 ${
                         dataUrl
@@ -1089,6 +1102,17 @@ function VistoriaEntregaContent() {
                 })}
               </div>
               <input ref={fotoRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFoto} />
+              {processandoFoto && (
+                <div className="flex items-center justify-center gap-2 text-sm text-white/60">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Processando foto...
+                </div>
+              )}
+              {erroFoto && !processandoFoto && (
+                <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 w-full">
+                  <p className="text-sm text-red-300 text-center">{erroFoto}</p>
+                </div>
+              )}
             </div>
           </GradientBorderCard>
         )
