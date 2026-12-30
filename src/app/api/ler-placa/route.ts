@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { OPENAI_KEY, FIPE_KEY, FIPE_URL } from '@/lib/config'
+import { OPENAI_KEY, DESENROLAQUI_URL, DESENROLAQUI_KEY_PLACA } from '@/lib/config'
+import { COOKIE_SESSAO, verificarToken } from '@/lib/sessao'
+
+// A consulta de placa pode levar 45 s e ainda precisar buscar o resultado depois
+export const maxDuration = 120
 
 // Padrão Mercosul: LLL NLNN (posições 0-2 letras, 3 número, 4 letra, 5-6 números).
 // Corrige caracteres trocados pela IA conforme a posição exigida.
@@ -16,24 +20,74 @@ function corrigirPlacaMercosul(placa: string): string {
   }).join('')
 }
 
-// FIPE fora do ar não pode derrubar a leitura — devolve a placa com dadosMoto null.
-// Quando a FIPE responde só com "message" (ex: "Limite de uso atingido"), devolve
-// dadosMoto null + erroFipe com o texto pra tela mostrar.
-async function consultarFipe(placa: string): Promise<{ dadosMoto: unknown; erroFipe?: string }> {
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function chamarDesenrola(caminho: string, init?: RequestInit): Promise<{ status: number; data: any }> {
+  const res = await fetch(`${DESENROLAQUI_URL}${caminho}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${DESENROLAQUI_KEY_PLACA}`, 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(60000),
+  })
+  return { status: res.status, data: await res.json().catch(() => null) }
+}
+
+// Dados da moto pela placa (DesenrolaQUI). Consulta cobrada em produção.
+// Falha aqui não derruba a leitura — devolve a placa com dadosMoto null +
+// erroFipe (nome que a tela já usa) com o texto para mostrar.
+// Não traz cor nem valor da FIPE (o valor vem de /api/fipe).
+async function consultarPlaca(placa: string): Promise<{ dadosMoto: unknown; erroFipe?: string }> {
   try {
-    const res = await fetch(`${FIPE_URL}/${placa}?key=${FIPE_KEY}`)
-    const json = await res.json()
-    if (json && typeof json === 'object' && !('data' in json) && typeof json.message === 'string') {
-      console.error('[ler-placa] FIPE respondeu erro:', json.message)
-      const erroFipe = /limite/i.test(json.message)
-        ? 'Limite de consultas da FIPE atingido. Não é possível buscar o chassi agora. Avise o suporte.'
-        : `Erro na consulta FIPE: ${json.message}`
+    let { status, data } = await chamarDesenrola('/consulta-veicular/consultas', {
+      method: 'POST',
+      body: JSON.stringify({ placa, declaro: true, referencia: 'recebimento' }),
+    })
+
+    // Base nacional demorou mais de 45 s: volta 202 e o resultado sai no GET (grátis)
+    const id = data?.id
+    for (let i = 0; i < 10 && id && (status === 202 || data?.status === 'processando'); i++) {
+      await sleep(3000)
+      ;({ status, data } = await chamarDesenrola(`/consulta-veicular/consultas/${id}`))
+    }
+
+    if (data?.erro) {
+      console.error('[ler-placa] DesenrolaQUI respondeu erro:', data.erro.codigo, data.erro.mensagem)
+      const erroFipe = data.erro.codigo === 'saldo_insuficiente'
+        ? 'Sem créditos na DesenrolaQUI para consultar a placa. Avise o suporte.'
+        : `Erro na consulta da placa: ${data.erro.mensagem ?? data.erro.codigo}`
       return { dadosMoto: null, erroFipe }
     }
-    return { dadosMoto: json }
+    // Base fora do ar vem como HTTP 200 com status "falhou"
+    if (data?.status !== 'concluida') {
+      console.error('[ler-placa] consulta não concluída:', status, data?.status, data?.motivo)
+      return { dadosMoto: null, erroFipe: 'A consulta da placa não foi concluída. Tente novamente em alguns minutos.' }
+    }
+    const v = data.data?.veiculo
+    if (!data.encontrado || !v?.chassi) {
+      return { dadosMoto: null, erroFipe: `Placa ${placa} não encontrada. Confira a placa e consulte novamente.` }
+    }
+
+    // Só o que o recebimento usa — a resposta completa traz nome e documento
+    // do proprietário, que não precisam ir para o navegador
+    return {
+      dadosMoto: {
+        data: {
+          veiculo: {
+            placa: v.placa,
+            chassi: v.chassi,
+            marca_modelo: v.marca_modelo,
+            ano: v.ano,
+            ano_modelo: v.ano_modelo,
+            uf: v.uf,
+            renavam: v.renavam,
+          },
+        },
+      },
+    }
   } catch (err) {
-    console.error('[ler-placa] Falha na FIPE:', err)
-    return { dadosMoto: null }
+    console.error('[ler-placa] Falha na DesenrolaQUI:', err)
+    return { dadosMoto: null, erroFipe: 'Não foi possível consultar a placa agora. Tente novamente.' }
   }
 }
 
@@ -41,10 +95,16 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
 
+    // A rota é pública por causa da vistoria de entrega, que só lê a foto (semFipe).
+    // A consulta da placa é cobrada: só para quem está logado.
+    if (!body.semFipe && !(await verificarToken(req.cookies.get(COOKIE_SESSAO)?.value))) {
+      return NextResponse.json({ erro: 'não autenticado' }, { status: 401 })
+    }
+
     // chamada direta com placa já conhecida — pula a IA
     if (body.placa) {
       const placa = (body.placa as string).toUpperCase().replace(/[^A-Z0-9]/g, '')
-      return NextResponse.json({ placa, ...(await consultarFipe(placa)) })
+      return NextResponse.json({ placa, ...(await consultarPlaca(placa)) })
     }
 
     const { image } = body
@@ -127,13 +187,13 @@ PLACA: (os 7 caracteres finais no formato LLLNLNN, sem espaços/traços/pontuaç
       return NextResponse.json({ placa: '', dadosMoto: null })
     }
 
-    // Quem só precisa da placa (ex: moto nova da substituição) pula a FIPE
+    // Quem só precisa da placa (ex: moto nova da substituição) pula a consulta
     if (body.semFipe) {
       return NextResponse.json({ placa, dadosMoto: null })
     }
 
-    // 2. FIPE API — consulta por placa
-    return NextResponse.json({ placa, ...(await consultarFipe(placa)) })
+    // 2. DesenrolaQUI — dados da moto pela placa
+    return NextResponse.json({ placa, ...(await consultarPlaca(placa)) })
   } catch (err) {
     return NextResponse.json({ erro: String(err) }, { status: 500 })
   }

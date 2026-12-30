@@ -23,13 +23,17 @@ import { ptBR } from 'date-fns/locale'
 
 import { getUnidadesAtivas } from '@/lib/unidade-ativa'
 
+// Versão do Bubble chamada por esta tela: vazio = live. No .env.local aponta para
+// a branch de teste ('53lgt' = dev-rafael) enquanto a FIPE nova não vai para a live.
+const VERSAO_BUBBLE = process.env.NEXT_PUBLIC_BUBBLE_VERSAO_RECEBIMENTO ?? ''
+
 // Proxy server-side — esconde apikey/BUBBLE_PRIVATE_KEY do navegador
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function chamarBubble(endpoint: string, body: Record<string, unknown>, format?: 'json' | 'form'): Promise<any> {
   const res = await fetch('/api/bubble', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint, body, format }),
+    body: JSON.stringify({ endpoint, body, format, versionTest: VERSAO_BUBBLE }),
   })
   const text = await res.text()
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${text}`)
@@ -214,6 +218,12 @@ export default function RecebimentoPage() {
   // Confirmação extra antes de aceitar receber uma moto com placa já cadastrada na ModoTrack
   const [confirmarContinuarPlaca, setConfirmarContinuarPlaca] = useState(false)
   const [corSelecionada, setCorSelecionada] = useState('')
+  // Tabela FIPE (/api/fipe) — o valor entra em dadosMoto.data.fipes[0]
+  const [buscandoFipe, setBuscandoFipe] = useState(false)
+  const [erroFipe, setErroFipe] = useState<string | null>(null)
+  // Modelos para o operador escolher quando o nome da placa não bate com a FIPE
+  const [opcoesFipe, setOpcoesFipe] = useState<{ modelo: string; nome: string }[]>([])
+  const buscaFipeRef = useRef(0)
   const [confirmando, setConfirmando] = useState(false)
   const confirmandoRef = useRef(false)
   const [fotoFile, setFotoFile] = useState<File | null>(null)
@@ -331,8 +341,56 @@ export default function RecebimentoPage() {
     }
   }
 
+  function limparFipe() {
+    buscaFipeRef.current++ // ignora a resposta de uma busca que ainda esteja em andamento
+    setBuscandoFipe(false); setErroFipe(null); setOpcoesFipe([])
+  }
+
+  // Valor e chave da FIPE pelo modelo e ano da placa. `modelo` é o código
+  // escolhido pelo operador quando a FIPE não reconheceu o nome.
+  async function buscarFipe(dadosMotoData: Record<string, unknown>, modelo?: string) {
+    const veiculo = (dadosMotoData.data as Record<string, unknown> | undefined)?.veiculo as Record<string, unknown> | undefined
+    const busca = ++buscaFipeRef.current
+    setBuscandoFipe(true)
+    setErroFipe(null)
+    try {
+      const res = await fetch('/api/fipe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ marca_modelo: veiculo?.marca_modelo, ano: veiculo?.ano_modelo, modelo }),
+      })
+      const data = await res.json()
+      if (busca !== buscaFipeRef.current) return
+      if (!res.ok || !data.ok) {
+        setErroFipe(data.erro ?? 'Não foi possível consultar a FIPE.')
+        if (data.opcoes) setOpcoesFipe(data.opcoes)
+        return
+      }
+      setOpcoesFipe([])
+      setDadosMoto({
+        data: {
+          veiculo,
+          fipes: [{
+            marca: data.marca,
+            modelo: data.modelo,
+            marca_modelo: `${data.marca} ${data.modelo} ${data.ano_fipe}`,
+            valor: data.valor,
+            codigo: data.codigo_fipe,
+            chave: data.chave,
+            mes_referencia: data.mes_referencia,
+          }],
+        },
+      })
+    } catch {
+      if (busca === buscaFipeRef.current) setErroFipe('Não foi possível consultar a FIPE.')
+    } finally {
+      if (busca === buscaFipeRef.current) setBuscandoFipe(false)
+    }
+  }
+
   function fecharDialog() {
     if (confirmando || lendoPlaca) return
+    limparFipe()
     setAtiva(null); setFoto(null); setFotoFile(null); setPlacaInput(''); setDadosMoto(null); setPedidoData(null); setErroChassi(null); setCorSelecionada('')
     setUnidadeResolvida(null); setUnidadesCandidatas([]); setErroUnidade(null); setResultadoMotoBubble(null); setErroModotrack(null)
     setModotrackTipo(null); setModotrackCampos([]); setConfirmarContinuarPlaca(false)
@@ -538,10 +596,10 @@ export default function RecebimentoPage() {
     setPedidoData(null)
     setLendoPlaca(false)
     setErroChassi(null)
-    // Cor não é mais escolhida manualmente — vem direto da FIPE (mesmo campo
-    // já exibido em "Dados do Veículo")
-    const veiculoFipe = (dadosMotoData as Record<string, unknown>)?.data as Record<string, unknown> | undefined
-    setCorSelecionada(String((veiculoFipe?.veiculo as Record<string, unknown> | undefined)?.cor ?? ''))
+    // A consulta da placa não traz a cor — o operador escolhe na tela
+    setCorSelecionada('')
+    limparFipe()
+    buscarFipe(dadosMotoData)
     if (veiculo.processo === 'NOVO' && veiculo.pedido_compra) {
       const numeroPedido = pedidosMap[veiculo.pedido_compra as string]
       if (numeroPedido != null) consultarPedido(numeroPedido)
@@ -624,6 +682,7 @@ export default function RecebimentoPage() {
     setLendoPlaca(true)
     setPlacaInput('')
     setDadosMoto(null)
+    limparFipe()
     try {
       const base64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
@@ -657,6 +716,7 @@ export default function RecebimentoPage() {
           setErroChassi(`Placa não pertence a esta moto. Chassi FIPE: ${chassiFipe} · Chassi esperado: ${chassiMoto}`)
         } else {
           setErroChassi(null)
+          buscarFipe(data.dadosMoto)
         }
       }
     } catch {
@@ -685,7 +745,8 @@ export default function RecebimentoPage() {
       let modeloTrack = String(fipe?.modelo ?? veiculoDados?.modelo ?? '').trim()
       if (!marcaTrack && !modeloTrack) {
         const marcaModelo = String(fipe?.marca_modelo ?? veiculoDados?.marca_modelo ?? '').trim()
-        const [primeira, ...resto] = marcaModelo.split(' ')
+        // Vem como "HONDA/CG 160 START"
+        const [primeira, ...resto] = marcaModelo.split(marcaModelo.includes('/') ? '/' : ' ')
         marcaTrack = primeira ?? ''
         modeloTrack = resto.join(' ')
       }
@@ -785,6 +846,14 @@ export default function RecebimentoPage() {
       if (veiculoDados?.uf)           receberBody.estado = String(veiculoDados.uf)
       if (veiculoDados?.municipio)    receberBody.cidade = String(veiculoDados.municipio)
       if (veiculoDados?.combustivel)  receberBody.combustivel = String(veiculoDados.combustivel)
+      // Chave da FIPE na moto + a linha do mês na tabela veiculos_fipe
+      const fipe = (veiculo?.fipes as Record<string, unknown>[] | undefined)?.[0]
+      if (fipe?.chave) {
+        receberBody.chave_fipe = String(fipe.chave)
+        receberBody.codigo_fipe = String(fipe.codigo)
+        receberBody.valor_fipe = Number(fipe.valor)
+        receberBody.mes_fipe = String(fipe.mes_referencia)
+      }
 
       await chamarBubble('receber-moto', receberBody, 'form')
 
@@ -1198,6 +1267,30 @@ export default function RecebimentoPage() {
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">
+                Cor da moto <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={corSelecionada}
+                onChange={(e) => setCorSelecionada(e.target.value)}
+                disabled={confirmando}
+                className={`w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/30 disabled:opacity-50 ${!corSelecionada ? 'text-muted-foreground' : ''}`}
+              >
+                <option value="">Selecione a cor...</option>
+                <option>Preta</option>
+                <option>Branca</option>
+                <option>Vermelha</option>
+                <option>Azul</option>
+                <option>Cinza</option>
+                <option>Prata</option>
+                <option>Verde</option>
+                <option>Amarela</option>
+                <option>Laranja</option>
+                <option>Marrom</option>
+              </select>
+            </div>
+
             {dadosMoto && !lendoPlaca && (() => {
               const v = (dadosMoto as Record<string, unknown>)?.data as Record<string, unknown> | undefined
               const veiculo = v?.veiculo as Record<string, unknown> | undefined
@@ -1225,8 +1318,27 @@ export default function RecebimentoPage() {
                         {!!fipe.marca_modelo && <div><p className="text-muted-foreground">Modelo FIPE</p><p className="font-medium">{String(fipe.marca_modelo)}</p></div>}
                         {fipe.valor != null && <div><p className="text-muted-foreground">Valor FIPE</p><p className="font-medium text-green-700">{moeda(Number(fipe.valor))}</p></div>}
                         {!!fipe.codigo && <div><p className="text-muted-foreground">Código FIPE</p><p className="font-medium font-mono">{String(fipe.codigo)}</p></div>}
+                        {!!fipe.mes_referencia && <div><p className="text-muted-foreground">Mês de referência</p><p className="font-medium">{String(fipe.mes_referencia).split('-').reverse().join('/')}</p></div>}
                       </div>
                     </>
+                  )}
+                  {buscandoFipe && (
+                    <p className="flex items-center text-xs text-muted-foreground"><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />Consultando FIPE...</p>
+                  )}
+                  {erroFipe && !buscandoFipe && (
+                    <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 space-y-2">
+                      <p>⚠ {erroFipe} Sem a FIPE, a moto é recebida sem o valor.</p>
+                      {opcoesFipe.length > 0 ? (
+                        <select value="" onChange={(e) => { if (e.target.value) buscarFipe(dadosMoto, e.target.value) }} disabled={confirmando} className={selectClass}>
+                          <option value="">Escolha o modelo na FIPE...</option>
+                          {opcoesFipe.map((o) => <option key={o.modelo} value={o.modelo}>{o.nome}</option>)}
+                        </select>
+                      ) : (
+                        <Button size="sm" variant="outline" className="w-full border-amber-300" onClick={() => buscarFipe(dadosMoto)} disabled={confirmando}>
+                          Tentar novamente
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
               )
@@ -1286,7 +1398,7 @@ export default function RecebimentoPage() {
             )}
             <div className="flex gap-3">
               <Button variant="outline" className="flex-1" onClick={fecharDialog} disabled={confirmando || lendoPlaca}>Cancelar</Button>
-              <Button className="flex-1 bg-blue-600 hover:bg-blue-700" onClick={confirmarRecebimento} disabled={!foto || !placaInput.trim() || !corSelecionada || confirmando || lendoPlaca || !!erroChassi || !unidadeResolvida}>
+              <Button className="flex-1 bg-blue-600 hover:bg-blue-700" onClick={confirmarRecebimento} disabled={!foto || !placaInput.trim() || !corSelecionada || confirmando || lendoPlaca || buscandoFipe || !!erroChassi || !unidadeResolvida}>
                 {confirmando ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Confirmando...</> : <><CheckCircle2 className="w-4 h-4 mr-2" />Confirmar Recebimento</>}
               </Button>
             </div>

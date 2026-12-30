@@ -23,6 +23,8 @@ const API_PUBLICAS = [
   '/api/webhook-instalacao',
   // Resultado dos comandos do Argus — confere a assinatura HMAC sozinha
   '/api/argus/webhook',
+  // Tabela FIPE do mês (DesenrolaQUI) — confere a assinatura HMAC sozinha
+  '/api/fipe/webhook',
 ]
 
 function paginaPublica(pathname: string): boolean {

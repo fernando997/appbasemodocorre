@@ -11,8 +11,14 @@ export const SUPABASE_AUTH_TOKEN = process.env.NEXT_PUBLIC_SUPABASE_AUTH_TOKEN!
 export const BUBBLE_PRIVATE_KEY = process.env.BUBBLE_PRIVATE_KEY!
 export const BUBBLE_FILEUPLOAD  = process.env.BUBBLE_FILEUPLOAD!
 export const OPENAI_KEY         = process.env.OPENAI_KEY!
-export const FIPE_KEY           = process.env.FIPE_KEY!
-export const FIPE_URL           = process.env.FIPE_URL ?? 'https://placas.fipeapi.com.br/placas'
+// DesenrolaQUI (dados da placa + Tabela FIPE). Em produção cada módulo tem a
+// sua chave; na homologação a mesma chave serve para os dois.
+export const DESENROLAQUI_URL       = process.env.DESENROLAQUI_URL!
+export const DESENROLAQUI_KEY_PLACA = process.env.DESENROLAQUI_KEY_PLACA!
+export const DESENROLAQUI_KEY_FIPE  = process.env.DESENROLAQUI_KEY_FIPE!
+export const DESENROLAQUI_WEBHOOK_SECRET = process.env.DESENROLAQUI_WEBHOOK_SECRET! // HMAC do X-Desenrola-Assinatura
+// Mesma versão do Bubble usada pela tela de recebimento (vazio = live)
+export const FIPE_BUBBLE_VERSAO = process.env.NEXT_PUBLIC_BUBBLE_VERSAO_RECEBIMENTO ?? ''
 export const FACIAL_API_URL      = process.env.FACIAL_API_URL ?? 'http://168.231.89.190:8000/validar-facial'
 export const FACIAL_API_KEY      = process.env.FACIAL_API_KEY!
 export const HELENA_API_KEY      = process.env.HELENA_API_KEY!
