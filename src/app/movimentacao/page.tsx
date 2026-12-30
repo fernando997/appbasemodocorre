@@ -353,6 +353,10 @@ export default function MovimentacaoPage() {
   }
 
   async function enviarSolicitacaoBase(descricao: string, tipo: 'ALTERAÇÃO KM' | 'ALTERAÇÃO STATUS', motivo: string, foto?: File | null, km?: string) {
+    if (tipo === 'ALTERAÇÃO STATUS' && statusBloqueadoSubtemp(descricao)) {
+      setErroSolicitacao('Moto em SUBTEMP não pode ser alterada para RESERVA pela base.')
+      return
+    }
     setEnviandoSolicitacao(true)
     setErroSolicitacao('')
     try {
@@ -400,6 +404,10 @@ export default function MovimentacaoPage() {
   // Trava da triagem: moto em RETORNO DE LOCAÇÃO só muda de status depois da triagem aprovada
   const emRetorno = String(veiculoFuncoes?.status_veiculo_desc ?? '').trim().toUpperCase() === 'RETORNO DE LOCAÇÃO'
   const [avisoRetorno, setAvisoRetorno] = useState(false)
+  // Trava: moto em SUBTEMP não pode ser solicitada para RESERVA pela base
+  const emSubtemp = String(veiculoFuncoes?.status_veiculo_desc ?? '').trim().toUpperCase() === 'SUBTEMP'
+  const statusBloqueadoSubtemp = (status: string) =>
+    emSubtemp && ['RESERVA', 'RESERVA COMERCIAL'].includes(status.trim().toUpperCase())
   // Trava de OS de manutenção em aberto na ModoTrack (vistoria de disponibilidade)
   const [checagemOs, setChecagemOs] = useState<'consultando' | 'aberta' | 'falhou' | null>(null)
   const contratoDevolucaoId = (veiculoFuncoes?.contrato as { _id?: string } | undefined)?._id ?? ''
@@ -2029,10 +2037,16 @@ export default function MovimentacaoPage() {
                       <option value="" disabled>Selecione um status</option>
                       {statusOpcoes
                         .filter((status) => status.trim().toUpperCase() !== String(veiculoFuncoes?.status_veiculo_desc ?? '').trim().toUpperCase())
+                        .filter((status) => !statusBloqueadoSubtemp(status))
                         .map((status) => (
                           <option key={status} value={status}>{status}</option>
                         ))}
                     </select>
+                  )}
+                  {emSubtemp && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      Moto em SUBTEMP não pode ser alterada para RESERVA pela base.
+                    </p>
                   )}
                 </div>
                 <div className="space-y-1.5">
