@@ -64,6 +64,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, erro: 'assinatura inválida' }, { status: 401 })
   }
 
+  // Fica nos logs da Vercel: só modelos, valores e mês, sem dados de clientes
+  console.log('[fipe/webhook] recebido:', corpo.slice(0, 20000))
+
   let payload: { evento?: string; id_envio?: string; dados?: { modelos?: ModeloFipe[]; nao_atualizados?: unknown[] } } | null
   try {
     payload = JSON.parse(corpo)
@@ -73,6 +76,7 @@ export async function POST(req: NextRequest) {
 
   // fipe.modelo_ativado não precisa: quem ativa (recebimento e carga) já grava a linha
   if (payload?.evento !== 'fipe.atualizacao_concluida') {
+    console.log('[fipe/webhook] ignorado, evento:', payload?.evento)
     return NextResponse.json({ ok: true, ignorado: true })
   }
 
@@ -91,5 +95,6 @@ export async function POST(req: NextRequest) {
     console.error('[fipe/webhook] falha ao gravar:', payload.id_envio, falhas.map((f) => String(f.reason)))
     return NextResponse.json({ ok: false, erro: 'falha ao gravar' }, { status: 500 })
   }
+  console.log('[fipe/webhook] enviado ao Bubble:', modelos.length, 'modelo(s)')
   return NextResponse.json({ ok: true, modelos: modelos.length })
 }
